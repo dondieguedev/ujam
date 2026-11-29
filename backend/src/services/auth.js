@@ -39,8 +39,13 @@ export function createAuth(ctx) {
         if (!user || ['blocked', 'archived', 'suspended'].includes(user.status)) return { sent: true }; // pas de fuite d'information
       } else if (userId) user = await ctx.db.one('select * from users where id=$1', [userId]);
       const last = await ctx.db.one(`select created_at from otp_codes where target=$1 and purpose=$2 order by created_at desc limit 1`, [t.value, purpose]);
-      if (last && cfg.otp_resend_seconds && Date.now() - new Date(last.created_at).getTime() < cfg.otp_resend_seconds * 1000) {
-        throw tooMany(`Patientez ${cfg.otp_resend_seconds} secondes avant de redemander un code`);
+      if (last && cfg.otp_resend_seconds) {
+        // Comparaison via la base pour éviter les décalages de timezone MySQL
+        const tooSoon = await ctx.db.one(
+          `select 1 x from otp_codes where target=$1 and purpose=$2 and created_at > DATE_SUB(NOW(), INTERVAL ${Number(cfg.otp_resend_seconds)} SECOND) order by created_at desc limit 1`,
+          [t.value, purpose]
+        );
+        if (tooSoon) throw tooMany(`Patientez ${cfg.otp_resend_seconds} secondes avant de redemander un code`);
       }
       const code = randomCode(6);
       await ctx.db.query(`update otp_codes set consumed_at=now() where target=$1 and purpose=$2 and consumed_at is null`, [t.value, purpose]);
@@ -55,7 +60,10 @@ export function createAuth(ctx) {
       const cfg = await ctx.settings.get('auth');
       const t = resolveTarget(identifier);
       const row = await ctx.db.one(`select * from otp_codes where target=$1 and purpose=$2 and consumed_at is null order by created_at desc limit 1`, [t.value, purpose]);
-      if (!row || new Date(row.expires_at) < new Date()) throw bad('Code expiré ou invalide', 'OTP_INVALID');
+      if (!row) throw bad('Code expiré ou invalide', 'OTP_INVALID');
+      // Comparaison via NOW() de la base pour éviter les décalages de timezone
+      const stillValid = await ctx.db.one('select 1 x from otp_codes where id=$1 and expires_at > NOW()', [row.id]);
+      if (!stillValid) throw bad('Code expiré ou invalide', 'OTP_INVALID');
       if (row.attempts >= cfg.otp_max_attempts) throw tooMany('Trop d’essais : redemandez un nouveau code');
       await ctx.db.query('update otp_codes set attempts=attempts+1 where id=$1', [row.id]);
       if (!safeEqual(row.code_hash, sha256(`${t.value}:${purpose}:${String(code).trim()}`))) throw bad('Code incorrect', 'OTP_INVALID');
@@ -123,16 +131,34 @@ export function createAuth(ctx) {
       return api.requestOtp({ identifier: target, purpose: 'stepup', ip });
     },
     async verifyStepUp(user, session, { code, identifier }) {
-      const target = identifier || user.email || user.phone;
-      const v = await api.verifyOtp({ identifier: target, code, purpose: 'stepup' });
-      if (v.userId !== user.id) throw bad('Code invalide', 'OTP_INVALID');
-      await ctx.db.query('update sessions set stepup_at=now() where id=$1', [session.id]);
+      // Chercher l'OTP sur le contact fourni, ou sur email, ou sur phone
+      // (le code peut avoir été envoyé sur WhatsApp ou par email)
+      const targets = identifier
+        ? [identifier]
+        : [user.email, user.phone].filter(Boolean);
+
+      let lastErr = null;
+      for (const target of targets) {
+        try {
+          const v = await api.verifyOtp({ identifier: target, code, purpose: 'stepup' });
+          if (v.userId !== user.id) throw bad('Code invalide', 'OTP_INVALID');
+          await ctx.db.query('update sessions set stepup_at=now() where id=$1', [session.id]);
+          return;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr ?? bad('Code invalide', 'OTP_INVALID');
     },
     async requireStepUp(session) {
       const cfg = await ctx.settings.get('auth');
-      if (!session?.stepup_at || Date.now() - new Date(session.stepup_at).getTime() > cfg.stepup_minutes * 60000) {
-        throw unauthorized('Vérification renforcée requise', 'STEPUP_REQUIRED');
-      }
+      if (!session?.id) throw unauthorized('Vérification renforcée requise', 'STEPUP_REQUIRED');
+      // Recharger la session depuis la base (stepup_at peut avoir été mis à jour entre-temps)
+      const freshSession = await ctx.db.one(
+        `select 1 x from sessions where id=$1 and stepup_at > DATE_SUB(NOW(), INTERVAL ${Number(cfg.stepup_minutes)} MINUTE)`,
+        [session.id]
+      );
+      if (!freshSession) throw unauthorized('Vérification renforcée requise', 'STEPUP_REQUIRED');
     },
 
     /* ----- Passkeys (WebAuthn) ----- */

@@ -163,7 +163,7 @@ function pgToMysql(sql, params = []) {
   s = s.replace(/\(\s*\$(\d+)(?:::[a-z]+)?\s+is\s+null\s+or\s+([a-z_."` ]+?)\s*=\s*\$\1\s*\)/gi,
     (_, n, col) => `(__NULLCHECK_${n}__ IS NULL OR ${col.trim()}=__NULLCHECKDUP_${n}__)`);
 
-  // 19. ($N::uuid is null or ...) standalone cast déjà nettoyé par étape 1 — OK
+  // 19. ($N::uuid is null or ...) standalone cast déjà nettoyé par étape 1 - OK
 
   // 18. WITH RECURSIVE → MySQL 8.0+ le supporte nativement, OK
 
@@ -282,8 +282,8 @@ function rewriteOnConflict(sql) {
 }
 
 /**
- * MySQL retourne les colonnes JSON comme des strings.
- * Cette fonction parse automatiquement toutes les valeurs qui ressemblent à du JSON.
+ * MySQL retourne les colonnes JSON comme des strings et les TINYINT(1) comme 0/1.
+ * Cette fonction parse les JSON et convertit les booléens connus.
  */
 function parseJsonRows(rows) {
   if (!rows?.length) return rows;
@@ -291,16 +291,28 @@ function parseJsonRows(rows) {
     if (!row || typeof row !== 'object') return row;
     const out = { ...row };
     for (const [k, v] of Object.entries(out)) {
+      // Parser les colonnes JSON (string qui commence par { ou [)
       if (typeof v === 'string' && v.length > 1 && (
         (v[0] === '{' && v[v.length - 1] === '}') ||
         (v[0] === '[' && v[v.length - 1] === ']')
       )) {
         try { out[k] = JSON.parse(v); } catch { /* laisser tel quel */ }
       }
+      // Convertir les colonnes booléennes connues (TINYINT(1) → boolean)
+      if (BOOL_COLS.has(k) && (v === 0 || v === 1)) {
+        out[k] = v === 1;
+      }
     }
     return out;
   });
 }
+
+// Colonnes booléennes connues dans le schéma
+const BOOL_COLS = new Set([
+  'active', 'visible', 'encrypted', 'is_root', 'show_public',
+  'require_adhesion_on_confirm', 'refund_study_fee', 'hidden', 'is_system',
+  'required', 'revoked_at',
+]);
 
 /* ─────────────────────────────────────────────────────────────
    Adaptateur MySQL
@@ -397,23 +409,63 @@ async function createMysqlImpl(cfg) {
         return { rows: [] };
       }
 
-      // INSERT normal avec UUID()
-      if (hasUuid) {
-        await conn.query('SET @__uuid = UUID()', []);
-        const finalSql = baseSql.replace(/UUID\(\)/gi, '@__uuid');
-        await conn.query(finalSql, params);
-        if (table) {
-          try {
-            const [rows] = await conn.query(
-              `SELECT ${selectCols} FROM \`${table}\` WHERE id = @__uuid LIMIT 1`,
-            );
-            return { rows: parseJsonRows(Array.isArray(rows) ? rows : []) };
-          } catch { return { rows: [] }; }
+      // INSERT normal - avec ou sans UUID() explicite dans la requête
+      // Stratégie : générer l'UUID côté JS et l'injecter toujours pour pouvoir retrouver la ligne
+      if (table) {
+        const newId = uuidv4();
+        let finalSql = baseSql;
+
+        if (hasUuid) {
+          // Remplacer UUID() par la valeur fixe générée
+          finalSql = baseSql.replace(/UUID\(\)/gi, '?');
+          // Insérer newId dans les params à la position correcte
+          // UUID() apparaît dans les VALUES - on doit trouver sa position
+          const colsMatch = baseSql.match(/into\s+`?\w+`?\s*\(([^)]+)\)/i);
+          if (colsMatch) {
+            const cols = colsMatch[1].split(',').map((c) => c.trim().replace(/`/g, ''));
+            const idColIdx = cols.findIndex((c) => c === 'id');
+            if (idColIdx >= 0) {
+              // params déjà construits sans UUID() - insérer newId à la bonne position
+              const newParams = [...params];
+              newParams.splice(idColIdx, 0, newId);
+              await conn.query(finalSql, newParams);
+            } else {
+              await conn.query(finalSql, [newId, ...params]);
+            }
+          } else {
+            await conn.query(finalSql, [newId, ...params]);
+          }
+        } else {
+          // Pas de UUID() dans la requête : la table a DEFAULT (UUID())
+          // On force l'insertion avec notre UUID pour pouvoir le retrouver
+          const colsMatch = baseSql.match(/into\s+`?\w+`?\s*\(([^)]+)\)/i);
+          if (colsMatch) {
+            const cols = colsMatch[1].split(',').map((c) => c.trim().replace(/`/g, ''));
+            if (!cols.includes('id')) {
+              // Ajouter id à la liste des colonnes
+              const colsPart = colsMatch[0];
+              const newCols = colsPart.replace('(', '(`id`, ');
+              finalSql = baseSql.replace(colsPart, newCols);
+              // Ajouter ? en premier dans VALUES
+              finalSql = finalSql.replace(/values?\s*\(/i, 'VALUES (?, ');
+              await conn.query(finalSql, [newId, ...params]);
+            } else {
+              await conn.query(baseSql, params);
+            }
+          } else {
+            await conn.query(baseSql, params);
+          }
         }
-        return { rows: [] };
+
+        try {
+          const [rows] = await conn.query(
+            `SELECT ${selectCols} FROM \`${table}\` WHERE id = ? LIMIT 1`,
+            [newId],
+          );
+          return { rows: parseJsonRows(Array.isArray(rows) ? rows : []) };
+        } catch { return { rows: [] }; }
       }
 
-      // INSERT sans UUID (cas rare)
       await conn.query(baseSql, params);
       return { rows: [] };
     }
@@ -482,7 +534,7 @@ async function createMysqlImpl(cfg) {
       try { return run(c, sql, params); } finally { c.release(); }
     },
     async rawInsertMigration(name) {
-      // Contourne pgToMysql — SQL déjà en MySQL natif
+      // Contourne pgToMysql - SQL déjà en MySQL natif
       const c = await pool.getConnection();
       try {
         await c.query('INSERT INTO _migrations(name) VALUES (?)', [name]);

@@ -4,7 +4,7 @@ import { api } from '../../api.js';
 import { Alert, Badge, Btn, Card, Check, Input, Select, Stepper, useAsync, useToast } from '../../ui.jsx';
 import { MemberPicker } from '../../admin.jsx';
 
-const LEVELS = [['national', 'Bureau national'], ['departmental', 'Bureau départemental'], ['communal', 'Bureau communal'], ['territorial', 'Bureau territorial']];
+const LEVELS = [['coordination', 'Bureau de coordination (international)'], ['national', 'Bureau national'], ['departmental', 'Bureau départemental'], ['communal', 'Bureau communal'], ['territorial', 'Bureau territorial']];
 const CRIT = [['age', 'Âge (min / max)'], ['seniority_days', 'Ancienneté d’adhésion (jours)'], ['member_active', 'Être membre actif'], ['no_active_mandate', 'Sans mandat en cours']];
 const STEPS = ['Nature et périmètre', 'Postes', 'Pièces et conditions', 'Frais et calendrier', 'Récapitulatif'];
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'champ';
@@ -27,7 +27,7 @@ export default function CallNew() {
   const keyOf = { 'Président': 'president', 'Vice-président': 'vice_president', 'Secrétaire général': 'secretary_general', 'Trésorier': 'treasurer', 'Chargé de mission': 'officer', 'Responsable d’arrondissement': 'president', 'Secrétaire': 'secretary' };
 
   const payload = () => {
-    const scope = f.type === 'B' ? (f.territoryId ? { territoryId: f.territoryId } : { countryId: f.countryId }) : f.bureauLevel === 'national' ? (f.allCountries ? { allCountries: true } : { countryIds: f.countryIds }) : { ...(f.territoryIds.length ? { territoryIds: f.territoryIds } : f.parentIds.length ? { parentIds: f.parentIds } : { countryIds: f.countryIds }) };
+    const scope = f.type === 'B' ? (f.allCountries ? { allCountries: true } : f.territoryId ? { territoryId: f.territoryId } : { countryId: f.countryId }) : f.bureauLevel === 'coordination' ? { allCountries: true } : f.bureauLevel === 'national' ? (f.allCountries ? { allCountries: true } : { countryIds: f.countryIds }) : { ...(f.territoryIds.length ? { territoryIds: f.territoryIds } : f.parentIds.length ? { parentIds: f.parentIds } : { countryIds: f.countryIds }) };
     const posts = f.type === 'B' ? f.posts.map((p) => ({ title: p.title, seats: p.seats })) : f.posts.length ? f.posts.map((p) => ({ position_key: p.key, title: p.title, seats: p.seats, mode: p.mode })) : undefined;
     return { type: f.type, title: f.title, description: f.description || undefined, bureauLevel: f.type === 'A' ? f.bureauLevel : undefined, scope, posts,
       requirements: f.requirements.filter((r) => r.label).map((r) => ({ key: r.key || slug(r.label), label: r.label, kind: r.kind, required: r.required })),
@@ -36,17 +36,19 @@ export default function CallNew() {
       decisionRule: f.decisionRule, multiPostLimit: Number(f.multiPostLimit), refundStudyFee: f.type === 'B' ? f.refundStudyFee : undefined, committee: f.committee.map((m) => m.id), publish: f.publish === true };
   };
   const send = async (publish) => { setBusy(true); setErr(''); try { const r = await api.post('/admin/campaigns', { ...payload(), publish }); toast(`${r.calls.length} appel(s) créé(s)${r.skipped.length ? `, ${r.skipped.length} unité(s) sans poste vacant ignorée(s)` : ''}`); nav(r.calls.length === 1 ? `/admin/appels/${r.calls[0]}` : '/admin/appels'); } catch (e) { setErr(e.message); } setBusy(false); };
-  const ready0 = f.title.length >= 3 && (f.type === 'B' ? f.countryId || f.territoryId : f.bureauLevel === 'national' ? f.allCountries || f.countryIds.length : f.territoryIds.length || f.parentIds.length || f.countryIds.length);
+  const ready0 = f.title.length >= 3 && (f.type === 'B' ? (f.allCountries || f.countryId || f.territoryId) : f.bureauLevel === 'coordination' ? true : f.bureauLevel === 'national' ? f.allCountries || f.countryIds.length : f.territoryIds.length || f.parentIds.length || f.countryIds.length);
 
   return <><h1>Lancer un appel à candidature</h1><Stepper steps={STEPS} current={s} />{err && <Alert kind="err">{err}</Alert>}
     {s === 0 && <Card><Select label="Nature de l’appel" value={f.type} onChange={(e) => patch({ type: e.target.value, posts: [] })} options={[{ value: 'A', label: 'A : postes d’un bureau' }, { value: 'B', label: 'B : fonction hors bureau' }]} />
       <Input label="Intitulé de l’appel" value={f.title} onChange={set('title')} /><Input label="Description" value={f.description} onChange={set('description')} />
       {f.type === 'A' && <Select label="Niveau du bureau" value={f.bureauLevel} onChange={(e) => patch({ bureauLevel: e.target.value, parentIds: [], territoryIds: [], posts: [] })} options={LEVELS.map(([value, label]) => ({ value, label }))} />}
       {(f.type === 'A' && f.bureauLevel === 'national') && <Check checked={f.allCountries} onChange={set('allCountries')} label="Tous les pays ouverts (campagne nationale : un appel par pays)" />}
-      {!(f.type === 'A' && f.bureauLevel === 'national' && f.allCountries) && <Select label="Pays" value={f.type === 'B' ? f.countryId : f.countryIds[0] ?? ''} onChange={(e) => (f.type === 'B' ? patch({ countryId: e.target.value, territoryId: '' }) : patch({ countryIds: e.target.value ? [e.target.value] : [], parentIds: [], territoryIds: [] }))} placeholder="Choisissez un pays" options={(countries.data ?? []).filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))} />}
-      {f.type === 'A' && f.bureauLevel !== 'national' && iso && <>
+      {f.type === 'A' && f.bureauLevel === 'coordination' && <Alert kind="">Le bureau de coordination est unique et international - aucun rattachement territorial.</Alert>}
+      {f.type === 'B' && <Check checked={f.allCountries} onChange={(e) => patch({ allCountries: e.target.checked, countryId: '', territoryId: '' })} label="International (tous les pays - aucun rattachement territorial)" />}
+      {!(f.type === 'A' && (f.bureauLevel === 'coordination' || (f.bureauLevel === 'national' && f.allCountries))) && !(f.type === 'B' && f.allCountries) && <Select label="Pays" value={f.type === 'B' ? f.countryId : f.countryIds[0] ?? ''} onChange={(e) => (f.type === 'B' ? patch({ countryId: e.target.value, territoryId: '' }) : patch({ countryIds: e.target.value ? [e.target.value] : [], parentIds: [], territoryIds: [] }))} placeholder="Choisissez un pays" options={(countries.data ?? []).filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))} />}
+      {f.type === 'A' && f.bureauLevel !== 'national' && f.bureauLevel !== 'coordination' && iso && <>
         {lvl > 1 && <fieldset style={{ border: 0, padding: 0 }}><legend className="label">Restreindre aux {['', 'départements', 'communes'][lvl - 1]} :</legend>{unitsParent.map((u) => <Check key={u.id} checked={f.parentIds.includes(u.id)} onChange={() => patch({ parentIds: f.parentIds.includes(u.id) ? f.parentIds.filter((x) => x !== u.id) : [...f.parentIds, u.id], territoryIds: [] })} label={u.name} />)}</fieldset>}
-        <fieldset style={{ border: 0, padding: 0 }}><legend className="label">Unités concernées ({['', 'départements', 'communes', 'arrondissements'][lvl]}) — {f.territoryIds.length ? `${f.territoryIds.length} sélectionnée(s)` : 'toutes celles du périmètre ci-dessus si aucune n’est cochée'}</legend>
+        <fieldset style={{ border: 0, padding: 0 }}><legend className="label">Unités concernées ({['', 'départements', 'communes', 'arrondissements'][lvl]}) - {f.territoryIds.length ? `${f.territoryIds.length} sélectionnée(s)` : 'toutes celles du périmètre ci-dessus si aucune n’est cochée'}</legend>
           {units.map((u) => <Check key={u.id} checked={f.territoryIds.includes(u.id)} onChange={() => toggle('territoryIds', u.id)} label={u.name} />)}</fieldset></>}
       <Btn disabled={!ready0} onClick={() => setS(1)}>Continuer</Btn></Card>}
 
@@ -84,6 +86,6 @@ export default function CallNew() {
       <div className="row mt"><Btn kind="secondary" onClick={() => setS(2)}>Retour</Btn><Btn onClick={() => setS(4)}>Continuer</Btn></div></Card>}
 
     {s === 4 && <Card><h2 style={{ fontSize: 28 }}>Récapitulatif</h2>
-      <dl className="kv"><dt>Appel</dt><dd><b>{f.title}</b> ({f.type === 'A' ? `bureau ${f.bureauLevel}` : 'fonction'})</dd><dt>Périmètre</dt><dd>{f.allCountries ? 'Tous les pays ouverts' : f.territoryIds.length ? `${f.territoryIds.length} unité(s)` : f.parentIds.length ? `${f.parentIds.length} parent(s)` : iso ?? '—'}</dd><dt>Postes</dt><dd>{f.posts.length ? f.posts.map((p) => `${p.title} (${p.seats})`).join(', ') : 'Tous les postes vacants'}</dd><dt>Pièces</dt><dd>{f.requirements.map((r) => r.label).join(', ') || '—'}</dd><dt>Clôture</dt><dd>{f.closesAt || 'non fixée'}</dd><dt>Commission</dt><dd>{f.committee.length} membre(s)</dd></dl>
+      <dl className="kv"><dt>Appel</dt><dd><b>{f.title}</b> ({f.type === 'A' ? `bureau ${f.bureauLevel}` : 'fonction'})</dd><dt>Périmètre</dt><dd>{f.allCountries ? 'International (tous les pays)' : f.territoryIds.length ? `${f.territoryIds.length} unité(s)` : f.parentIds.length ? `${f.parentIds.length} parent(s)` : iso ?? '-'}</dd><dt>Postes</dt><dd>{f.posts.length ? f.posts.map((p) => `${p.title} (${p.seats})`).join(', ') : 'Tous les postes vacants'}</dd><dt>Pièces</dt><dd>{f.requirements.map((r) => r.label).join(', ') || '-'}</dd><dt>Clôture</dt><dd>{f.closesAt || 'non fixée'}</dd><dt>Commission</dt><dd>{f.committee.length} membre(s)</dd></dl>
       <div className="row"><Btn kind="secondary" onClick={() => setS(3)}>Retour</Btn><Btn kind="secondary" busy={busy} onClick={() => send(false)}>Enregistrer en brouillon</Btn><Btn kind="strong" busy={busy} onClick={() => send(true)}>Publier l’appel</Btn></div></Card>}</>;
 }

@@ -3,7 +3,7 @@ import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Bars, Card, Columns, Money, Select, useAsync } from '../../ui.jsx';
 import { useState } from 'react';
 
-const M = ({ n, l, kind }) => <Card className="metric"><b>{n ?? '—'}</b><span>{l}</span></Card>;
+const M = ({ n, l, kind }) => <Card className="metric"><b>{n ?? '-'}</b><span>{l}</span></Card>;
 export default function Dashboard() {
   const { can } = useAuth();
   const [country, setCountry] = useState('');
@@ -14,10 +14,10 @@ export default function Dashboard() {
     <Async state={st}>{(d) => <>
       <div className="grid c3" style={{ gap: 20 }}>
         <M n={d.members.total.toLocaleString('fr-FR')} l="membres actifs" /><M n={d.members.new_30d} l="nouveaux membres (30 jours)" /><M n={d.adhesions.prospects} l="adhésions en attente de paiement" />
-        <M n={d.adhesions.conversion_pct != null ? d.adhesions.conversion_pct + ' %' : '—'} l="adhésions payées" />
+        <M n={d.adhesions.conversion_pct != null ? d.adhesions.conversion_pct + ' %' : '-'} l="adhésions payées" />
         <M n={`${d.bureaus.complete} / ${d.bureaus.total}`} l="bureaux complets" /><M n={d.bureaus.expiring_90d} l="mandats à échéance sous 90 jours" />
         <M n={d.calls.open} l="appels ouverts" /><M n={d.calls.to_review} l="candidatures à étudier" />
-        {d.finances && <M n={d.finances.pending ?? '—'} l="paiements en attente" />}</div>
+        {d.finances && <M n={d.finances.pending ?? '-'} l="paiements en attente" />}</div>
       {d.bureaus.incomplete > 0 && <Alert kind="warn" style={{ marginTop: 24 }}><b>{d.bureaus.incomplete} bureau(x) incomplet(s)</b> dans votre périmètre.</Alert>}
       <div className="grid c2 mt">
         <Card><h3 style={{ fontSize: 24 }}>Nouveaux membres par mois</h3>{d.members.monthly.length ? <Columns rows={d.members.monthly} labelKey="m" valueKey="n" /> : <p className="empty">Pas encore de données.</p>}</Card>

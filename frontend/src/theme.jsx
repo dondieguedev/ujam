@@ -15,7 +15,7 @@ export function applyPref(p) {
   document.documentElement.dataset.theme = resolve(p);
 }
 
-// Contexte React pour le thème — évite tout problème de double instance React
+// Contexte React pour le thème - évite tout problème de double instance React
 const ThemeCtx = React.createContext(null);
 
 export function ThemeProvider({ children }) {

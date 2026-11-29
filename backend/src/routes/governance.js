@@ -69,7 +69,7 @@ export function governanceRoutes(ctx, r) {
     if (!(await ctx.bureaus.canManage(u, b))) throw forbidden();
     const body = parse(z.object({ key: z.string().regex(/^[a-z0-9_]{2,30}$/), title: z.string().min(2).max(80), seats: z.number().int().positive().max(50).default(1) }), req.body);
     const total = b.seats_total + body.seats;
-    if (b.rule.max_members != null && total > b.rule.max_members && !u.is_root) throw bad(`Ce bureau est limité à ${b.rule.max_members} membres`);
+    if (b.rule.max_members != null && total > b.rule.max_members) throw bad(`Ce bureau est limité à ${b.rule.max_members} membres (${b.seats_total} places déjà définies)`, 'MAX_SEATS');
     await ctx.db.tx(async (q) => {
       await q.query('insert into positions(bureau_id,key,title,seats,sort) values ($1,$2,$3,$4,$5)', [b.id, body.key, body.title, body.seats, b.positions.length]);
       await ctx.audit({ actor: u, action: 'bureau.position_add', resourceType: 'bureau', resourceId: b.id, countryId: b.country_id, meta: body }, q);
@@ -83,6 +83,25 @@ export function governanceRoutes(ctx, r) {
     if (busy) throw bad('Ce poste est occupé : mettez fin au mandat d’abord');
     await ctx.db.tx(async (q) => { await q.query('delete from positions where id=$1 and bureau_id=$2', [req.params.pid, b.id]); await ctx.audit({ actor: u, action: 'bureau.position_remove', resourceType: 'bureau', resourceId: b.id, countryId: b.country_id, meta: { position: req.params.pid } }, q); });
     res.json({ ok: true });
+  }));
+  r.patch('/admin/bureaus/:id/positions/:pid', wrap(async (req, res) => {
+    const u = need(req); const b = await bureauOf(req.params.id);
+    if (!(await ctx.bureaus.canManage(u, b))) throw forbidden();
+    const body = parse(z.object({ title: z.string().min(2).max(80).optional(), seats: z.number().int().positive().max(50).optional() }), req.body);
+    if (body.seats !== undefined && b.rule.max_members != null) {
+      const oldPos = b.positions.find((p) => p.id === req.params.pid);
+      const newTotal = b.seats_total - (oldPos?.seats ?? 0) + body.seats;
+      if (newTotal > b.rule.max_members) throw bad(`Ce bureau est limité à ${b.rule.max_members} membres (${newTotal} places seraient définies)`, 'MAX_SEATS');
+    }
+    const sets = [], params = [req.params.pid, b.id];
+    if (body.title !== undefined) { params.push(body.title); sets.push(`title=$${params.length}`); }
+    if (body.seats !== undefined) { params.push(body.seats); sets.push(`seats=$${params.length}`); }
+    if (!sets.length) return res.json({ ok: true });
+    await ctx.db.tx(async (q) => {
+      await q.query(`update positions set ${sets.join(', ')} where id=$1 and bureau_id=$2`, params);
+      await ctx.audit({ actor: u, action: 'bureau.position_update', resourceType: 'bureau', resourceId: b.id, countryId: b.country_id, meta: body }, q);
+    });
+    res.json(await bureauOf(b.id));
   }));
   r.post('/admin/bureaus/:id/appoint', wrap(async (req, res) => {
     const u = need(req); const b = await bureauOf(req.params.id);

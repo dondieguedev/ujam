@@ -12,7 +12,7 @@ export async function receiptPdf({ receipt, paidAt, payer, member, amount, curre
   doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(22).text('REÇU DE PAIEMENT', 56, 130);
   doc.rect(56, 160, 120, 3).fill(C.or);
   doc.fillColor('#010101').font('Helvetica').fontSize(13);
-  const rows = [['Numéro du reçu', receipt], ['Date', new Date(paidAt).toLocaleDateString('fr-FR')], ['Reçu de', payer], ['Numéro de membre', member ?? '—'], ['Pays', country ?? '—'], ['Objet', label], ['Moyen de paiement', provider ?? '—']];
+  const rows = [['Numéro du reçu', receipt], ['Date', new Date(paidAt).toLocaleDateString('fr-FR')], ['Reçu de', payer], ['Numéro de membre', member ?? '-'], ['Pays', country ?? '-'], ['Objet', label], ['Moyen de paiement', provider ?? '-']];
   let y = 190;
   for (const [k, v] of rows) { doc.fillColor(C.brun).font('Helvetica-Bold').text(k, 56, y, { width: 170 }); doc.fillColor('#010101').font('Helvetica').text(String(v), 230, y, { width: 310 }); y += 28; }
   doc.rect(56, y + 10, 483, 56).fill('#F7F1E5');

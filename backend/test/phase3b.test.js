@@ -81,7 +81,7 @@ test('appel de bureau (A) : candidature d’un non-membre → paiement des droit
   assert.equal(late.r.status, 409); assert.equal(late.r.body.error.code, 'POST_FILLED');
 });
 
-test('contrôles avant paiement : âge, pièces obligatoires, étapes — sans création de compte si inéligible', async () => {
+test('contrôles avant paiement : âge, pièces obligatoires, étapes - sans création de compte si inéligible', async () => {
   const call = await callOf(comAgent, { title: 'Bureau communal A2', posts: [{ position_key: 'treasurer', mode: 'single' }] });
   const x = await guestCandidate(call, 'Trésorier', 'trop.age@t.test', { birthDate: '1970-01-01' }, false);
   assert.equal(x.r.status, 400); assert.equal(x.r.body.error.code, 'NOT_ELIGIBLE');

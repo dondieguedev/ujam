@@ -16,12 +16,16 @@ export function membershipRoutes(ctx, r) {
     await ctx.auth.rl(`adh:ip:${req.ip}`, 10, 3600);
     const b = parse(z.object({
       firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), sex: z.enum(['F', 'M', 'X']), birthDate: dateS,
-      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().max(30).optional().or(z.literal('')),
+      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6, 'Le numéro WhatsApp est obligatoire').max(30),
       profession: z.string().trim().max(120).optional(), situation: z.string().trim().max(60).optional(), idDocNumber: z.string().trim().max(60).optional(),
       territoryId: uuidS, consent: z.literal(true, { message: 'Vous devez accepter les statuts et le traitement de vos données' }),
     }), req.body);
     const { user, fee } = await ctx.members.startAdhesion(b, { ip: req.ip });
-    res.status(201).json({ ok: true, identifier: user.email, member_number: user.member_number, fee, next: 'verify_contact' });
+    // Envoyer aussi le code WhatsApp en parallèle (l'email est envoyé par startAdhesion)
+    if (user.phone) {
+      await ctx.auth.requestOtp({ identifier: user.phone, purpose: 'verify', userId: user.id, ip: req.ip }).catch(() => {});
+    }
+    res.status(201).json({ ok: true, identifier: user.email, phone: user.phone, member_number: user.member_number, fee, next: 'verify_contact' });
   }));
 
   /* ============ Mes paiements ============ */

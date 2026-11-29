@@ -19,9 +19,9 @@ export function createBureaus(ctx) {
     async nameFor(level, { countryId, territoryId }) {
       if (level === 'leadership') return 'Leadership de l’UJAM';
       if (level === 'coordination') return 'Bureau de coordination';
-      if (level === 'national') return `Bureau national — ${(await ctx.geo.countryById(countryId)).name}`;
+      if (level === 'national') return `Bureau national - ${(await ctx.geo.countryById(countryId)).name}`;
       const t = await ctx.db.one('select name from territories where id=$1', [territoryId]);
-      return `${{ departmental: 'Bureau départemental', communal: 'Bureau communal', territorial: 'Bureau territorial' }[level]} — ${t.name}`;
+      return `${{ departmental: 'Bureau départemental', communal: 'Bureau communal', territorial: 'Bureau territorial' }[level]} - ${t.name}`;
     },
     /** Retrouve ou crée le bureau d'une unité, avec ses postes par défaut. */
     async ensure(level, { countryId = null, territoryId = null }, actor = null) {

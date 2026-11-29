@@ -33,6 +33,15 @@ export function authRoutes(ctx, r) {
     await setSession(res, token);
     res.json({ user: ctx.members.publicView(user) });
   }));
+  // vérification WhatsApp séparée (après vérification email lors de l'adhésion)
+  r.post('/auth/verify-contact/confirm-phone', wrap(async (req, res) => {
+    const b = parse(z.object({ identifier: z.string().min(3), code: z.string().min(4).max(10) }), req.body);
+    await ctx.auth.verifyOtp({ identifier: b.identifier, code: b.code, purpose: 'verify' });
+    // Marquer le téléphone comme vérifié
+    const t = ctx.auth.resolveTarget(b.identifier);
+    await ctx.db.query(`update users set phone_verified_at = coalesce(phone_verified_at, now()) where phone=$1`, [t.value]);
+    res.json({ ok: true });
+  }));
   r.post('/auth/google', wrap(async (req, res) => {
     const b = parse(z.object({ idToken: z.string().min(10) }), req.body);
     const { token, user } = await ctx.auth.loginWithGoogle({ idToken: b.idToken, ip: req.ip, userAgent: ua(req) });

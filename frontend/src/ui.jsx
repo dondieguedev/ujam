@@ -36,7 +36,7 @@ export const Input = ({ label, hint, error, ...p }) => <Field label={label} hint
 export const Select = ({ label, hint, options, placeholder, ...p }) => <Field label={label} hint={hint}>{(id) => <select id={id} {...p}>{placeholder !== undefined && <option value="">{placeholder}</option>}{options.map((o) => <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>)}</select>}</Field>;
 export const Check = ({ label, ...p }) => { const id = 'c' + Math.random().toString(36).slice(2, 7); return <div className="check"><input id={id} type="checkbox" {...p} /><label htmlFor={id}>{label}</label></div>; };
 export const Money = ({ amount, currency }) => <>{Number(amount).toLocaleString('fr-FR')} {currency}</>;
-export const fmtDate = (d, time) => (d ? new Date(d).toLocaleString('fr-FR', time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }) : '—');
+export const fmtDate = (d, time) => (d ? new Date(d).toLocaleString('fr-FR', time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }) : '-');
 
 const STATUS = {
   active: ['ok', 'Actif'], prospect: ['warn', 'Adhésion en attente'], pending_confirmation: ['warn', 'À confirmer'], suspended: ['err', 'Suspendu'], blocked: ['err', 'Bloqué'], archived: ['', 'Archivé'], deleted: ['', 'Supprimé'],
@@ -52,7 +52,7 @@ export function Table({ cols, rows, onRow, empty = 'Aucun résultat.', rowKey = 
   if (!rows?.length) return <p className="empty">{empty}</p>;
   return <div className="table-wrap" role="region" aria-label="Tableau de données" tabIndex={0}><table className="rtable"><thead><tr>{cols.map((c) => <th key={c.label} scope="col">{c.label}</th>)}</tr></thead>
     <tbody>{rows.map((r) => <tr key={rowKey(r)} className={onRow ? 'click' : ''} onClick={onRow ? () => onRow(r) : undefined} onKeyDown={onRow ? (e) => e.key === 'Enter' && onRow(r) : undefined} tabIndex={onRow ? 0 : undefined}>
-      {cols.map((c) => <td key={c.label} data-label={c.label} className={c.actions ? 'actions' : ''}>{c.render ? c.render(r) : r[c.key] ?? '—'}</td>)}</tr>)}</tbody></table></div>;
+      {cols.map((c) => <td key={c.label} data-label={c.label} className={c.actions ? 'actions' : ''}>{c.render ? c.render(r) : r[c.key] ?? '-'}</td>)}</tr>)}</tbody></table></div>;
 }
 export function Pager({ total, limit, offset, onChange }) {
   if (total <= limit) return null;

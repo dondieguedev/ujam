@@ -18,7 +18,7 @@ export const REGISTRY = {
   'fee.default': { group: 'Adhésion', label: 'Droits d’adhésion par défaut (devise du pays concerné)', schema: z.object({ amount: z.number().nonnegative(), currency: z.string().length(3) }), def: { amount: 5000, currency: 'XOF' } },
   'fee.periodicity': { group: 'Adhésion', label: 'Périodicité des droits (once ou annual)', schema: z.enum(['once', 'annual']), def: 'once' },
   'member.age': { group: 'Adhésion', label: 'Âge minimal et maximal des membres (null = sans limite)', schema: z.object({ min: z.number().int().min(0).nullable(), max: z.number().int().min(0).nullable() }), def: { min: 15, max: 35 } },
-  'bureau.rules': { group: 'Bureaux', label: 'Taille, mandat et renouvellements par niveau de bureau', schema: z.object({ leadership: rule, coordination: rule, national: rule, departmental: rule, communal: rule, territorial: rule }),
+  'bureau.rules': { group: 'Bureaux', label: 'Taille, mandat et renouvellements par niveau de bureau', schema: z.object({ leadership: rule.optional(), coordination: rule.optional(), national: rule.optional(), departmental: rule.optional(), communal: rule.optional(), territorial: rule.optional() }),
     def: { leadership: { max_members: 1, term_years: 5, max_renewals: 1 }, coordination: { max_members: 7, term_years: 5, max_renewals: 1 }, national: { max_members: 11, term_years: 4, max_renewals: 1 }, departmental: { max_members: null, term_years: null, max_renewals: null }, communal: { max_members: 9, term_years: 3, max_renewals: null }, territorial: { max_members: null, term_years: null, max_renewals: null } } },
   'bureau.templates': { group: 'Bureaux', label: 'Postes créés par défaut pour chaque niveau de bureau', schema: z.record(z.string(), z.array(positionT)),
     def: {

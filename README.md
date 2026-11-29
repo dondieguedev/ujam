@@ -1,4 +1,4 @@
-# UJAM — Plateforme numérique officielle (version 2.0)
+# UJAM - Plateforme numérique officielle (version 2.0)
 
 Site institutionnel multi-pays, gestion des membres, des bureaux dirigeants, des adhésions, des paiements et des appels à candidature. Conforme au cahier des charges v2.0 et à la charte graphique v1.1.
 
@@ -35,7 +35,7 @@ Sans SMTP ni Convessa, les e-mails et messages WhatsApp s'affichent dans la cons
 
 1. `cp backend/.env.example backend/.env` et renseignez-le (secrets : `openssl rand -hex 32`).
 2. Créez `.env` à la racine : `DOMAIN=ujam.example.org` et `DB_PASSWORD=...`.
-3. `docker compose up -d --build` — PostgreSQL, l'application et Caddy (certificat HTTPS gratuit).
+3. `docker compose up -d --build` - PostgreSQL, l'application et Caddy (certificat HTTPS gratuit).
 4. Sauvegardes : planifiez `scripts/backup.sh` (cron) et copiez-les hors du serveur. **Conservez le `.env`** : sans `FILE_ENCRYPTION_KEY`, les pièces chiffrées sont illisibles.
 
 ## Services externes à configurer

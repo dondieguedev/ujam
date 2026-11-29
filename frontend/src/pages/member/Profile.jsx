@@ -15,10 +15,10 @@ export default function Profile() {
   const reqC = () => run(async () => { await api.post('/me/contact/request', { identifier: c.id }); setC({ ...c, sent: true }); });
   const confC = () => run(async () => { await api.post('/me/contact/confirm', { identifier: c.id, code: c.code }); setC({ id: '', code: '', sent: false }); await refresh(); toast('Contact mis à jour'); });
   return <><h1>Mon profil</h1>{err && <Alert kind="err">{err}</Alert>}
-    <Card className="mb"><dl className="kv"><dt>N° de membre</dt><dd><b>{user.member_number}</b> (non modifiable)</dd><dt>E-mail</dt><dd>{user.email ?? '—'}</dd><dt>Téléphone</dt><dd>{user.phone ?? '—'}</dd></dl></Card>
+    <Card className="mb"><dl className="kv"><dt>N° de membre</dt><dd><b>{user.member_number}</b> (non modifiable)</dd><dt>E-mail</dt><dd>{user.email ?? '-'}</dd><dt>Téléphone</dt><dd>{user.phone ?? '-'}</dd></dl></Card>
     <Card className="mb"><h2 style={{ fontSize: 28 }}>Informations</h2>
       <Input label="Nom" value={f.last_name} onChange={set('last_name')} /><Input label="Prénoms" value={f.first_name} onChange={set('first_name')} /><Input label="Profession" value={f.profession} onChange={set('profession')} />
-      <Select label="Situation" value={f.situation} onChange={set('situation')} placeholder="—" options={SITUATIONS} /><Select label="Langue" value={f.lang} onChange={set('lang')} options={[{ value: 'fr', label: 'Français' }]} />
+      <Select label="Situation" value={f.situation} onChange={set('situation')} placeholder="-" options={SITUATIONS} /><Select label="Langue" value={f.lang} onChange={set('lang')} options={[{ value: 'fr', label: 'Français' }]} />
       <Field label="Biographie (affichée sur la page des institutions si vous êtes dirigeant et si vous l’autorisez)">{(id) => <textarea id={id} value={f.bio} onChange={set('bio')} maxLength={1000} />}</Field>
       <Check checked={f.show_public} onChange={set('show_public')} label="Autoriser l’affichage public de ma photo et de ma biographie (page des institutions)." />
       <div className="field"><label htmlFor="photo">Photo de profil (JPG, PNG ou WebP, 3 Mo maximum)</label><input id="photo" type="file" accept=".jpg,.jpeg,.png,.webp" onChange={photo} /></div>

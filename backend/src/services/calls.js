@@ -121,7 +121,7 @@ export function createCalls(ctx) {
     const campaign = await ctx.db.tx(async (q) => {
       const camp = await q.one(`insert into call_campaigns(title,type,scope,status,created_by) values ($1,$2,$3,$4,$5) returning *`, [input.title, type, JSON.stringify({ bureauLevel: input.bureauLevel ?? null, ...input.scope }), status === 'open' ? 'open' : 'draft', actor.id]);
       for (const pl of plans) {
-        const title = plans.length > 1 ? `${input.title} — ${pl.label}` : input.title;
+        const title = plans.length > 1 ? `${input.title} - ${pl.label}` : input.title;
         const c = await q.one(`insert into calls(campaign_id,type,title,description,country_id,territory_id,bureau_level,bureau_id,status,opens_at,closes_at,decision_deadline,confirm_days,study_fee,currency,require_adhesion_on_confirm,decision_rule,multi_post_limit,refund_study_fee,created_by)
           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) returning *`,
           [camp.id, type, title, input.description ?? null, pl.unit.countryId, pl.unit.territoryId ?? null, input.bureauLevel ?? null, pl.bureau?.id ?? null, status, input.opensAt ?? new Date(), input.closesAt ?? null, input.decisionDeadline ?? null,
