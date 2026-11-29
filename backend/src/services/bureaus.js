@@ -1,0 +1,212 @@
+import { bad, conflict, forbidden, notFound } from '../lib/errors.js';
+import { addDays, isoDate } from '../lib/util.js';
+import { LEVEL_ORDER } from './rbac.js';
+
+const ROLE_SCOPE = { leadership: 'global', coordination_member: 'global', national_admin: 'country', treasurer: 'country', departmental_admin: 'territory', communal_admin: 'territory', arrondissement_lead: 'territory' };
+
+/**
+ * Bureaux dirigeants et mandats. Les fonctions qui reçoivent un exécuteur `x`
+ * peuvent être appelées dans une transaction ; les validations qui lisent la base
+ * (droits, hiérarchie) se font AVANT d'ouvrir la transaction.
+ */
+export function createBureaus(ctx) {
+  const api = {
+    async rule(level, bureau) {
+      const rules = await ctx.settings.get('bureau.rules');
+      const r = rules[level] ?? {};
+      return { max_members: bureau?.max_members ?? r.max_members ?? null, term_years: bureau?.term_years ?? r.term_years ?? null, max_renewals: bureau?.max_renewals ?? r.max_renewals ?? null };
+    },
+    async nameFor(level, { countryId, territoryId }) {
+      if (level === 'leadership') return 'Leadership de l’UJAM';
+      if (level === 'coordination') return 'Bureau de coordination';
+      if (level === 'national') return `Bureau national — ${(await ctx.geo.countryById(countryId)).name}`;
+      const t = await ctx.db.one('select name from territories where id=$1', [territoryId]);
+      return `${{ departmental: 'Bureau départemental', communal: 'Bureau communal', territorial: 'Bureau territorial' }[level]} — ${t.name}`;
+    },
+    /** Retrouve ou crée le bureau d'une unité, avec ses postes par défaut. */
+    async ensure(level, { countryId = null, territoryId = null }, actor = null) {
+      if (!LEVEL_ORDER.includes(level)) throw bad('Niveau de bureau inconnu');
+      const need = { leadership: [], coordination: [], national: ['countryId'], departmental: ['territoryId'], communal: ['territoryId'], territorial: ['territoryId'] }[level];
+      if (need.includes('countryId') && !countryId) throw bad('Pays requis');
+      if (need.includes('territoryId')) {
+        if (!territoryId) throw bad('Unité territoriale requise');
+        const t = await ctx.db.one('select level, country_id from territories where id=$1', [territoryId]);
+        const want = { departmental: 1, communal: 2, territorial: 3 }[level];
+        if (!t || t.level !== want) throw bad(`Cette unité n’est pas de niveau ${level}`);
+        countryId = t.country_id;
+      }
+      const ex = await ctx.db.one(`select * from bureaus where level=$1 and coalesce(country_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($2::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and coalesce(territory_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($3::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and status<>'archived'`, [level, countryId, territoryId]);
+      if (ex) return ex;
+      const name = await api.nameFor(level, { countryId, territoryId });
+      const tpl = (await ctx.settings.get('bureau.templates'))[level] ?? [];
+      return ctx.db.tx(async (q) => {
+        const b = await q.one(`insert into bureaus(level,country_id,territory_id,name,status) values ($1,$2,$3,$4,'provisional') returning *`, [level, countryId, territoryId, name]);
+        let i = 0;
+        for (const p of tpl) await q.query('insert into positions(bureau_id,key,title,seats,sort,grants_role) values ($1,$2,$3,$4,$5,$6)', [b.id, p.key, p.title, p.seats, i++, p.grants_role ?? null]);
+        await ctx.audit({ actor, system: !actor, action: 'bureau.create', resourceType: 'bureau', resourceId: b.id, countryId, meta: { level, name } }, q);
+        return b;
+      });
+    },
+    async get(id, x = ctx.db) {
+      const b = await x.one('select * from bureaus where id=$1', [id]);
+      if (!b) throw notFound('Bureau introuvable');
+      const positions = await x.query('select * from positions where bureau_id=$1 order by sort', [id]);
+      const mandates = await x.query(`select m.id, m.position_id, m.user_id, m.start_date, m.end_date, m.term_number, m.status, u.first_name, u.last_name, u.member_number, u.sex, u.photo_file_id, u.show_public, u.bio from mandates m join users u on u.id=m.user_id where m.bureau_id=$1 and m.status='active' order by m.start_date`, [id]);
+      const rule = await api.rule(b.level, b);
+      const seatsTotal = positions.reduce((n, p) => n + p.seats, 0);
+      const cap = rule.max_members ?? seatsTotal;
+      return { ...b, rule, positions, mandates, seats_total: seatsTotal, filled: mandates.length, complete: mandates.length >= Math.min(seatsTotal, cap), expiring: mandates.filter((m) => new Date(m.end_date) < addDays(new Date(), 90)).length };
+    },
+    async list({ level, countryId, territoryIds, limit = 100 }) {
+      const where = ['b.status<>\'archived\''], params = [];
+      const p = (v) => { params.push(v); return `$${params.length}`; };
+      if (level) where.push(`b.level=${p(level)}`);
+      if (countryId) where.push(`b.country_id=${p(countryId)}`);
+      if (territoryIds) where.push(`b.territory_id = any(${p(territoryIds)}::uuid[])`);
+      const rows = await ctx.db.query(`select b.id from bureaus b where ${where.join(' and ')} order by b.level, b.name limit ${p(limit)}`, params);
+      return Promise.all(rows.map((r) => api.get(r.id)));
+    },
+
+    /** Droit de gérer un bureau : le niveau du bureau doit être celui de l'acteur ou inférieur, dans son périmètre. */
+    async canManage(actor, bureau) {
+      if (actor.is_root) return true;
+      if (bureau.level === 'leadership') return false;
+      const roles = await ctx.rbac.rolesOf(actor);
+      if (bureau.level === 'coordination') return roles.some((r) => r.role === 'leadership');
+      const target = { countryId: bureau.country_id, territoryId: bureau.territory_id ?? undefined };
+      const levelOf = { leadership: 'leadership', national_admin: 'national', departmental_admin: 'departmental', communal_admin: 'communal', arrondissement_lead: 'territorial' };
+      for (const a of await ctx.rbac.assignments(actor.id)) {
+        const lvl = levelOf[a.role];
+        if (!lvl) continue;
+        if (LEVEL_ORDER.indexOf(bureau.level) < LEVEL_ORDER.indexOf(lvl)) continue;
+        if (!(await ctx.rbac.can(actor, 'bureau.manage', target))) continue;
+        if (a.scope_type === 'global') return true;
+        if (a.scope_type === 'country' && a.scope_id === bureau.country_id) return true;
+        if (a.scope_type === 'territory' && bureau.territory_id && (await ctx.rbac.chain(bureau.territory_id)).includes(a.scope_id)) return true;
+      }
+      return false;
+    },
+
+    /** Contrôles d'éligibilité d'un membre (ou futur membre) à un poste : liste de motifs de refus. */
+    async checkAppointable({ bureau, position, userId, territoryId, countryId, startDate = new Date(), x = ctx.db, ignoreSeats = false }) {
+      const fails = [];
+      const rule = await api.rule(bureau.level, bureau);
+      const requireUnit = await ctx.settings.get('bureau.require_unit_membership');
+      if (requireUnit && !['leadership', 'coordination'].includes(bureau.level)) {
+        if (bureau.level === 'national') { if (countryId !== bureau.country_id) fails.push({ type: 'territory', message: 'Le candidat doit appartenir à ce pays' }); }
+        else if (!territoryId || !(await ctx.rbac.chain(territoryId)).includes(bureau.territory_id)) fails.push({ type: 'territory', message: 'Le candidat doit appartenir à l’unité territoriale de ce bureau' });
+      }
+      if (userId) {
+        const same = await x.one(`select 1 x from mandates where bureau_id=$1 and user_id=$2 and status='active'`, [bureau.id, userId]);
+        if (same) fails.push({ type: 'already', message: 'Déjà titulaire d’un poste dans ce bureau' });
+        if (bureau.level === 'coordination') {
+          const pres = await x.one(`select 1 x from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.user_id=$1 and m.status='active' and b.level='national' and p.key='president'`, [userId]);
+          if (!pres) fails.push({ type: 'coordination', message: 'Seuls les présidents de bureaux nationaux en fonction peuvent siéger à la coordination' });
+        }
+        if (rule.max_renewals != null) {
+          const prior = (await x.one(`select count(*)::int n from mandates m join bureaus b on b.id=m.bureau_id where m.user_id=$1 and b.level=$2 and coalesce(b.country_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($3::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and coalesce(b.territory_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($4::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and m.status<>'revoked'`, [userId, bureau.level, bureau.country_id, bureau.territory_id])).n;
+          if (prior + 1 > rule.max_renewals + 1) fails.push({ type: 'max_terms', message: `Nombre maximal de mandats atteint (${rule.max_renewals + 1} au total)` });
+        }
+      }
+      if (!ignoreSeats && position) {
+        const filled = (await x.one(`select count(*)::int n from mandates where position_id=$1 and status='active'`, [position.id])).n;
+        if (filled >= position.seats) fails.push({ type: 'seats', message: 'Ce poste est déjà pourvu' });
+        if (rule.max_members != null) {
+          const tot = (await x.one(`select count(*)::int n from mandates where bureau_id=$1 and status='active'`, [bureau.id])).n;
+          if (tot >= rule.max_members) fails.push({ type: 'capacity', message: `Le bureau est complet (${rule.max_members} membres)` });
+        }
+      }
+      return fails;
+    },
+
+    termNumber: async (x, bureau, userId) => (await x.one(`select count(*)::int n from mandates m join bureaus b on b.id=m.bureau_id where m.user_id=$1 and b.level=$2 and coalesce(b.country_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($3::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and coalesce(b.territory_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($4::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and m.status<>'revoked'`, [userId, bureau.level, bureau.country_id, bureau.territory_id])).n + 1,
+
+    /** Écrit un mandat (dans la transaction `q`) après contrôles ; crée le rôle associé au poste. */
+    async insertMandate(q, { bureau, position, userId, startDate, appointedBy, callId = null, candidacyId = null, overrideReason = null, actor = null }) {
+      const rule = await api.rule(bureau.level, bureau);
+      const start = isoDate(startDate ?? new Date());
+      const years = rule.term_years ?? 3;
+      const d = new Date(start); d.setUTCFullYear(d.getUTCFullYear() + years);
+      const term = await api.termNumber(q, bureau, userId);
+      const m = await q.one(`insert into mandates(bureau_id, position_id, user_id, start_date, end_date, term_number, appointed_by, call_id, candidacy_id, override_reason) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
+        [bureau.id, position.id, userId, start, isoDate(d), term, appointedBy ?? null, callId, candidacyId, overrideReason]);
+      if (position.grants_role) {
+        const st = ROLE_SCOPE[position.grants_role];
+        const scopeId = st === 'country' ? bureau.country_id : st === 'territory' ? bureau.territory_id : null;
+        await q.query(`insert into role_assignments(user_id, role, scope_type, scope_id, source, mandate_id, granted_by, reason) values ($1,$2,$3,$4,'mandate',$5,$6,$7)`, [userId, position.grants_role, st, scopeId, m.id, appointedBy ?? null, `Mandat : ${position.title}`]);
+      }
+      await ctx.audit({ actor, system: !actor, action: overrideReason ? 'mandate.override' : 'mandate.appoint', resourceType: 'mandate', resourceId: m.id, countryId: bureau.country_id, meta: { bureau: bureau.name, position: position.title, user: userId, term, call: callId }, reason: overrideReason }, q);
+      await q.query(`update bureaus set status='active' where id=$1 and status='provisional' and (select count(*) from mandates where bureau_id=$1 and status='active') >= (select least(coalesce(sum(seats),0), coalesce($2::int, 999999)) from positions where bureau_id=$1)`, [bureau.id, rule.max_members]);
+      await ctx.notify({ q, userId, template: 'mandate_appointed', data: { position: position.title, bureau: bureau.name, start, end: isoDate(d), term }, dedupeKey: `mand:${m.id}`, channels: ['email', 'whatsapp', 'inapp'] });
+      return { ...m, start_date: start, end_date: isoDate(d) };
+    },
+
+    /** Nomination manuelle par une autorité. */
+    async appoint(actor, { bureauId, positionId, userId, startDate, overrideReason }) {
+      const bureau = await api.get(bureauId);
+      if (bureau.status === 'archived') throw conflict('Bureau archivé');
+      if (!(await api.canManage(actor, bureau))) throw forbidden('Vous ne pouvez pas gérer ce bureau');
+      const position = bureau.positions.find((p) => p.id === positionId);
+      if (!position) throw bad('Poste introuvable dans ce bureau');
+      const u = await ctx.members.byId(userId);
+      if (u.status !== 'active') throw bad('Seul un membre actif peut être nommé', 'NOT_ACTIVE');
+      if (u.id === actor.id && !actor.is_root) throw forbidden('Vous ne pouvez pas vous nommer vous-même');
+      const fails = await api.checkAppointable({ bureau, position, userId: u.id, territoryId: u.territory_id, countryId: u.country_id });
+      const hard = fails.filter((f) => f.type !== 'max_terms');
+      if (hard.length) throw bad(hard.map((f) => f.message).join(' ; '), 'APPOINT_RULES', hard);
+      const soft = fails.find((f) => f.type === 'max_terms');
+      if (soft && !(actor.is_root && overrideReason)) throw bad(`${soft.message}. Seul le super-administrateur peut déroger, avec un motif.`, 'MAX_TERMS', [soft]);
+      const m = await ctx.db.tx(async (q) => {
+        const locked = await q.one('select seats from positions where id=$1 for update', [positionId]);
+        const filled = (await q.one(`select count(*)::int n from mandates where position_id=$1 and status='active'`, [positionId])).n;
+        if (filled >= locked.seats) throw conflict('Ce poste vient d’être pourvu');
+        return api.insertMandate(q, { bureau, position, userId: u.id, startDate, appointedBy: actor.id, overrideReason: soft ? overrideReason : null, actor });
+      });
+      await ctx.outbox.process({});
+      return m;
+    },
+    async endMandate(actor, mandateId, { reason, kind = 'ended' }) {
+      const m = await ctx.db.one('select * from mandates where id=$1', [mandateId]);
+      if (!m || m.status !== 'active') throw notFound('Mandat actif introuvable');
+      const bureau = await api.get(m.bureau_id);
+      if (actor && !(await api.canManage(actor, bureau))) throw forbidden('Vous ne pouvez pas gérer ce bureau');
+      if (!reason) throw bad('Un motif est obligatoire');
+      await ctx.db.tx(async (q) => {
+        await q.query(`update mandates set status=$2, ended_at=now(), end_reason=$3 where id=$1`, [mandateId, kind === 'revoked' ? 'revoked' : 'ended', reason]);
+        await q.query(`update role_assignments set revoked_at=now(), revoked_by=$2 where mandate_id=$1 and revoked_at is null`, [mandateId, actor?.id ?? null]);
+        await ctx.audit({ actor, system: !actor, action: kind === 'revoked' ? 'mandate.revoke' : 'mandate.end', resourceType: 'mandate', resourceId: mandateId, countryId: bureau.country_id, meta: { bureau: bureau.name, user: m.user_id }, reason }, q);
+      });
+    },
+
+    /** Autorités compétentes pour un bureau (pour les alertes). */
+    async authoritiesOf(bureau) {
+      const roleFor = { national: 'leadership', departmental: 'national_admin', communal: 'departmental_admin', territorial: 'communal_admin', coordination: 'leadership' }[bureau.level];
+      if (!roleFor) return [];
+      const chain = bureau.territory_id ? await ctx.rbac.chain(bureau.territory_id) : [];
+      const rows = await ctx.db.query(`select distinct user_id from role_assignments where revoked_at is null and role=$1 and (scope_type='global' or (scope_type='country' and scope_id=$2) or (scope_type='territory' and scope_id = any($3::uuid[])))`, [roleFor, bureau.country_id, chain]);
+      return rows.map((r) => r.user_id);
+    },
+
+    /** Échéances : alertes à 90, 30 et 7 jours ; fin automatique des mandats échus. */
+    async runLifecycle(now = new Date()) {
+      let alerts = 0, ended = 0;
+      const today = isoDate(now);
+      const due = await ctx.db.query(`select m.id from mandates m where m.status='active' and m.end_date < $1`, [today]);
+      for (const d of due) { await api.endMandate(null, d.id, { reason: 'Échéance du mandat' }); ended++; }
+      const rows = await ctx.db.query(`select m.*, u.first_name, u.last_name, p.title ptitle, b.name bname, b.id bid from mandates m join users u on u.id=m.user_id join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.status='active' and m.end_date between $1 and $2`, [today, isoDate(addDays(now, 90))]);
+      for (const m of rows) {
+        const bureau = await ctx.db.one('select * from bureaus where id=$1', [m.bid]);
+        const left = Math.max(0, Math.ceil((new Date(m.end_date) - new Date(today)) / 86400000));
+        const thr = left <= 7 ? 7 : left <= 30 ? 30 : 90; // un seul rappel par seuil : 90, 30 puis 7 jours
+        const data = { days: left, person: `${m.first_name} ${m.last_name}`, position: m.ptitle, bureau: m.bname, end: m.end_date };
+        for (const uid of new Set([m.user_id, ...(await api.authoritiesOf(bureau))])) {
+          const r = await ctx.notify({ userId: uid, template: 'mandate_expiring', data, dedupeKey: `exp:${m.id}:${thr}:${uid}`, channels: ['email', 'inapp'] });
+          alerts += r.length;
+        }
+      }
+      await ctx.outbox.process({});
+      return { alerts, ended };
+    },
+  };
+  return api;
+}

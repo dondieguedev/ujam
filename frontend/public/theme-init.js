@@ -1,0 +1,1 @@
+try { var p = localStorage.getItem('ujam_theme') || 'auto'; var d = p === 'dark' || (p === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; } catch (e) {}

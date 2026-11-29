@@ -1,0 +1,24 @@
+{
+    "name": "ujam-frontend",
+    "version": "2.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "@fontsource/lora": "^5.3.0",
+        "@fontsource/montserrat": "^5.3.0",
+        "@simplewebauthn/browser": "^14.0.0",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "react-router-dom": "^7.18.7"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-react": "^4.7.0",
+        "axe-core": "^4.14.1",
+        "vite": "^6.4.6"
+    }
+}

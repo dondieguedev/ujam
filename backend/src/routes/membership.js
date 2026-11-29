@@ -1,0 +1,177 @@
+import { z } from 'zod';
+import multer from 'multer';
+import { wrap, parse, uuidS, emailS, dateS, normPhone } from '../lib/util.js';
+import { bad, unauthorized, forbidden, notFound, conflict } from '../lib/errors.js';
+import { memberCardPdf } from '../lib/pdf.js';
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+
+export function membershipRoutes(ctx, r) {
+  const need = (req) => { if (!req.user) throw unauthorized(); return req.user; };
+  const step = (req) => ctx.auth.requireStepUp(req.session);
+  const pdf = (res, buf, name) => res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).send(buf);
+
+  /* ============ Adhésion (création du compte prospect) ============ */
+  r.post('/adhesions', wrap(async (req, res) => {
+    await ctx.auth.rl(`adh:ip:${req.ip}`, 10, 3600);
+    const b = parse(z.object({
+      firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), sex: z.enum(['F', 'M', 'X']), birthDate: dateS,
+      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().max(30).optional().or(z.literal('')),
+      profession: z.string().trim().max(120).optional(), situation: z.string().trim().max(60).optional(), idDocNumber: z.string().trim().max(60).optional(),
+      territoryId: uuidS, consent: z.literal(true, { message: 'Vous devez accepter les statuts et le traitement de vos données' }),
+    }), req.body);
+    const { user, fee } = await ctx.members.startAdhesion(b, { ip: req.ip });
+    res.status(201).json({ ok: true, identifier: user.email, member_number: user.member_number, fee, next: 'verify_contact' });
+  }));
+
+  /* ============ Mes paiements ============ */
+  const ownPayment = async (req) => {
+    const u = need(req);
+    const p = await ctx.payments.get(req.params.id);
+    if (p.user_id !== u.id && !u.is_root) throw forbidden();
+    return p;
+  };
+  r.get('/me/payments', wrap(async (req, res) => {
+    const u = need(req);
+    if (u.status === 'prospect') await ctx.payments.ensureAdhesionPayment(u.id).catch(() => {});
+    const rows = await ctx.db.query('select id from payments where user_id=$1 order by created_at desc', [u.id]);
+    res.json(await Promise.all(rows.map((p) => ctx.payments.summary(p.id))));
+  }));
+  r.post('/payments/:id/checkout', wrap(async (req, res) => {
+    const p = await ownPayment(req);
+    const b = parse(z.object({ provider: z.string().optional() }), req.body);
+    res.json(await ctx.payments.checkout(p.id, b.provider));
+  }));
+  r.post('/payments/:id/send-link', wrap(async (req, res) => { const p = await ownPayment(req); res.json(await ctx.payments.sendLink(p.id)); }));
+  r.get('/payments/:id/status', wrap(async (req, res) => { const p = await ownPayment(req); await ctx.payments.refresh(p.id).catch(() => {}); res.json(await ctx.payments.summary(p.id)); }));
+  r.get('/payments/:id/receipt.pdf', wrap(async (req, res) => { const p = await ownPayment(req); pdf(res, await ctx.payments.receiptPdf(p.id), `recu-${p.receipt_number}.pdf`); }));
+  r.post('/payments/:id/proof', upload.single('file'), wrap(async (req, res) => {
+    const p = await ownPayment(req);
+    if (!req.file) throw bad('Joignez la preuve de paiement');
+    const f = await ctx.files.save({ buffer: req.file.buffer, originalName: req.file.originalname, ownerId: p.user_id, purpose: 'payment_proof' });
+    const pr = await ctx.payments.submitProof(p.id, { fileId: f.id, reference: req.body.reference, note: req.body.note });
+    res.status(201).json({ id: pr.id, status: 'proof_submitted' });
+  }));
+  r.post('/me/adhesion/renew', wrap(async (req, res) => { const p = await ctx.payments.ensureAdhesionPayment(need(req).id); res.json(await ctx.payments.summary(p.id)); }));
+
+  r.get('/me/card.pdf', wrap(async (req, res) => {
+    const u = need(req);
+    if (u.status !== 'active') throw forbidden('La carte est disponible une fois l’adhésion réglée');
+    const c = await ctx.geo.countryById(u.country_id);
+    pdf(res, await memberCardPdf({ name: `${u.first_name} ${u.last_name}`, number: u.member_number, country: c.name, since: u.activated_at, status: u.status, verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}` }), `carte-${u.member_number}.pdf`);
+  }));
+  r.get('/public/verify/:number', wrap(async (req, res) => {
+    const u = await ctx.db.one(`select u.first_name, u.last_name, u.status, u.activated_at, c.name country from users u join countries c on c.id=u.country_id where u.member_number=$1`, [req.params.number]);
+    if (!u) return res.json({ valid: false });
+    res.json({ valid: u.status === 'active', status: u.status, name: `${u.first_name} ${u.last_name?.[0] ?? ''}.`, country: u.country, since: u.activated_at });
+  }));
+
+  /* ============ Paiement par lien sécurisé (sans compte) ============ */
+  r.get('/pay/:token', wrap(async (req, res) => res.json(await ctx.payments.openLink(req.params.token))));
+  r.post('/pay/:token/verify', wrap(async (req, res) => {
+    await ctx.auth.rl(`pay:ip:${req.ip}`, 30, 3600);
+    const b = parse(z.object({ code: z.string().min(4).max(10) }), req.body);
+    res.json(await ctx.payments.verifyLink(req.params.token, b.code));
+  }));
+  r.post('/pay/checkout', wrap(async (req, res) => {
+    const b = parse(z.object({ payToken: z.string(), provider: z.string().optional() }), req.body);
+    res.json(await ctx.payments.checkout(ctx.payments.payTokenToId(b.payToken), b.provider));
+  }));
+  r.post('/pay/status', wrap(async (req, res) => {
+    const b = parse(z.object({ payToken: z.string() }), req.body);
+    const id = ctx.payments.payTokenToId(b.payToken);
+    await ctx.payments.refresh(id).catch(() => {});
+    res.json(await ctx.payments.summary(id));
+  }));
+  r.post('/pay/proof', upload.single('file'), wrap(async (req, res) => {
+    const id = ctx.payments.payTokenToId(req.body.payToken);
+    if (!req.file) throw bad('Joignez la preuve de paiement');
+    const p = await ctx.payments.get(id);
+    const f = await ctx.files.save({ buffer: req.file.buffer, originalName: req.file.originalname, ownerId: p.user_id, purpose: 'payment_proof' });
+    await ctx.payments.submitProof(id, { fileId: f.id, reference: req.body.reference, note: req.body.note });
+    res.status(201).json({ status: 'proof_submitted' });
+  }));
+  // retour du prestataire : l'état est relu côté serveur (le paramètre de retour n'est jamais cru)
+  r.get('/public/payments/:id/state', wrap(async (req, res) => {
+    await ctx.payments.refresh(req.params.id).catch(() => {});
+    const p = await ctx.payments.get(req.params.id);
+    res.json({ status: p.status, paid: p.status === 'paid' });
+  }));
+
+  r.post('/webhooks/:provider', wrap(async (req, res) => { res.json(await ctx.payments.handleWebhook(req.params.provider, req.body, req.headers)); }));
+  r.post('/dev/mock-pay/:id', wrap(async (req, res) => {
+    if (!ctx.cfg.paymentMock) throw notFound();
+    const b = parse(z.object({ outcome: z.enum(['approved', 'declined']).default('approved') }), req.body);
+    await ctx.db.query(`update payments set meta = meta || $2::jsonb where id=$1 and provider='mock'`, [req.params.id, JSON.stringify({ mock_status: b.outcome })]);
+    await ctx.payments.refresh(req.params.id);
+    res.json(await ctx.payments.summary(req.params.id));
+  }));
+
+  /* ============ Administration des paiements ============ */
+  const paymentScope = async (u) => {
+    const full = await ctx.rbac.scopeFor(u, 'payment.view');
+    const status = await ctx.rbac.scopeFor(u, 'payment.status');
+    return { full, status };
+  };
+  r.get('/admin/payments', wrap(async (req, res) => {
+    const u = need(req);
+    const { full, status } = await paymentScope(u);
+    if (!full.global && !full.countryIds.length && !full.territoryIds.length && !status.global && !status.territoryIds.length && !status.countryIds.length) throw forbidden();
+    const q = parse(z.object({ status: z.string().optional(), purpose: z.string().optional(), countryId: z.string().optional(), q: z.string().optional(), limit: z.coerce.number().default(50), offset: z.coerce.number().default(0) }), req.query);
+    const sc = full.global || status.global ? { global: true } : { global: false, countryIds: [...new Set([...full.countryIds, ...status.countryIds])], territoryIds: [...new Set([...full.territoryIds, ...status.territoryIds])] };
+    const where = ['true'], params = [];
+    const p = (v) => { params.push(v); return `$${params.length}`; };
+    if (!sc.global) {
+      const parts = [];
+      if (sc.countryIds.length) parts.push(`pay.country_id = any(${p(sc.countryIds)}::uuid[])`);
+      if (sc.territoryIds.length) parts.push(`u.territory_id = any(${p(sc.territoryIds)}::uuid[])`);
+      where.push(parts.length ? `(${parts.join(' or ')})` : 'false');
+    }
+    if (q.status) where.push(`pay.status=${p(q.status)}`);
+    if (q.purpose) where.push(`pay.purpose=${p(q.purpose)}`);
+    if (q.countryId) where.push(`pay.country_id=${p(q.countryId)}`);
+    if (q.q) { const t = p(`%${q.q.toLowerCase()}%`); where.push(`(lower(pay.payer_name) like ${t} or lower(u.member_number) like ${t} or lower(pay.receipt_number) like ${t})`); }
+    const rows = await ctx.db.query(`select pay.id, pay.purpose, pay.amount, pay.currency, pay.status, pay.provider, pay.created_at, pay.paid_at, pay.receipt_number, pay.payer_name, pay.country_id, u.member_number, (select count(*)::int from payment_proofs pp where pp.payment_id=pay.id and pp.status='pending') pending_proofs
+      from payments pay left join users u on u.id=pay.user_id where ${where.join(' and ')} order by pay.created_at desc limit ${p(Math.min(q.limit, 200))} offset ${p(q.offset)}`, params);
+    const canAmount = full.global || full.countryIds.length || full.territoryIds.length || u.is_root;
+    res.json(canAmount ? rows : rows.map((x) => ({ ...x, amount: null, provider: null, receipt_number: null })));
+  }));
+  r.get('/admin/payments/:id', wrap(async (req, res) => {
+    const u = need(req); const p = await ctx.payments.get(req.params.id);
+    await ctx.rbac.assert(u, 'payment.view', { countryId: p.country_id });
+    const [proofs, events] = await Promise.all([
+      ctx.db.query('select id, reference, note, status, created_at, reviewed_at, review_note from payment_proofs where payment_id=$1 order by created_at desc', [p.id]),
+      ctx.db.query('select type, payload, at from payment_events where payment_id=$1 order by id', [p.id]),
+    ]);
+    res.json({ payment: { ...p, link_token_hash: undefined, link_code_hash: undefined }, proofs, events });
+  }));
+  r.get('/admin/payments/:id/proofs/:proofId/file', wrap(async (req, res) => {
+    const u = need(req); const p = await ctx.payments.get(req.params.id);
+    await ctx.rbac.assert(u, 'payment.validate', { countryId: p.country_id });
+    const pr = await ctx.db.one('select file_id from payment_proofs where id=$1 and payment_id=$2', [req.params.proofId, p.id]);
+    if (!pr) throw notFound();
+    const f = await ctx.files.read(pr.file_id);
+    await ctx.audit({ actor: u, action: 'payment.proof_viewed', resourceType: 'payment', resourceId: p.id, countryId: p.country_id });
+    res.set({ 'Content-Type': f.mime, 'Content-Disposition': `inline; filename="${encodeURIComponent(f.name)}"`, 'X-Content-Type-Options': 'nosniff' }).send(f.buffer);
+  }));
+  r.post('/admin/payments/:id/proofs/:proofId/review', wrap(async (req, res) => {
+    const u = need(req); const p = await ctx.payments.get(req.params.id);
+    await ctx.rbac.assert(u, 'payment.validate', { countryId: p.country_id });
+    const b = parse(z.object({ approve: z.boolean(), note: z.string().max(300).optional() }), req.body);
+    if (!b.approve && !b.note) throw bad('Un motif est obligatoire pour refuser une preuve');
+    res.json(await ctx.payments.reviewProof(u, p.id, req.params.proofId, b));
+  }));
+  r.post('/admin/payments/:id/send-link', wrap(async (req, res) => {
+    const u = need(req); const p = await ctx.payments.get(req.params.id);
+    await ctx.rbac.assert(u, 'payment.validate', { countryId: p.country_id });
+    res.json(await ctx.payments.sendLink(p.id));
+  }));
+  r.post('/admin/payments/:id/refund', wrap(async (req, res) => {
+    const u = need(req); const p = await ctx.payments.get(req.params.id);
+    await ctx.rbac.assert(u, 'payment.validate', { countryId: p.country_id });
+    const b = parse(z.object({ reason: z.string().min(3).max(300) }), req.body);
+    await step(req);
+    await ctx.payments.refund(u, p.id, b.reason);
+    res.json({ ok: true });
+  }));
+}

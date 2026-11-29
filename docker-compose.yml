@@ -1,0 +1,31 @@
+# Déploiement : docker compose up -d --build
+# Prérequis : copier backend/.env.example en backend/.env et le renseigner ; définir DOMAIN (ex. ujam.example.org) et DB_PASSWORD dans un fichier .env à la racine.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: ujam, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: ujam }
+    volumes: [ "pgdata:/var/lib/postgresql/data" ]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ujam"], interval: 10s, timeout: 5s, retries: 5 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    env_file: backend/.env
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ujam
+      DB_USERNAME: ujam
+      DB_PASSWORD: "${DB_PASSWORD}"
+      UPLOAD_DIR: /data/uploads
+    volumes: [ "uploads:/data/uploads" ]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [ app ]
+    ports: [ "80:80", "443:443" ]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes: [ "./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config" ]
+volumes: { pgdata: {}, uploads: {}, caddy_data: {}, caddy_config: {} }

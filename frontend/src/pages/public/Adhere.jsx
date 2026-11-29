@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { api } from '../../api.js';
+import { useAuth } from '../../auth.jsx';
+import { Alert, Btn, Check, Input, Money, Select, Stepper, useAsync } from '../../ui.jsx';
+import { TerritoryPicker, SITUATIONS, useLocalDraft, useCountry } from '../../shared.jsx';
+import { PayPanel } from '../../pay.jsx';
+
+const STEPS = ['Territoire', 'Identité', 'Contact', 'Certification', 'Vérification', 'Paiement'];
+const EMPTY = { terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', nationality: '', email: '', phone: '', profession: '', situation: '', consent: false, statutes: false, step: 0 };
+
+export default function Adhere() {
+  const [sp] = useSearchParams();
+  const { user, refresh } = useAuth();
+  const [f, setF, clear] = useLocalDraft('ujam_adhesion_draft', EMPTY);
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(null), [code, setCode] = useState('');
+  const country = useCountry(f.terr?.iso);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const go = (step) => { setErr(''); setF({ ...f, step }); window.scrollTo(0, 0); };
+  useEffect(() => { const p = sp.get('pays'); if (p && !f.terr?.iso) setF((x) => ({ ...x, terr: { iso: p } })); }, []); // eslint-disable-line
+  const pays = useAsync(() => (user ? api.get('/me/payments') : Promise.resolve([])), [user?.id, done]);
+
+  const valid = [
+    () => f.terr?.arr ? '' : 'Choisissez votre pays puis votre arrondissement.',
+    () => (!f.firstName.trim() || !f.lastName.trim() ? 'Indiquez votre nom et vos prénoms.' : !f.sex ? 'Indiquez votre sexe.' : !f.birthDate ? 'Indiquez votre date de naissance.' : ''),
+    () => (!/^\S+@\S+\.\S+$/.test(f.email) ? 'Indiquez une adresse e-mail valide : elle sert à vérifier votre compte.' : ''),
+    () => (!f.consent || !f.statutes ? 'Vous devez accepter les statuts et le traitement de vos données.' : ''),
+  ];
+  const next = () => { const m = valid[f.step]?.(); if (m) return setErr(m); go(f.step + 1); };
+  const submit = async () => {
+    const m = valid.map((v) => v()).find(Boolean); if (m) return setErr(m);
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post('/adhesions', { firstName: f.firstName, lastName: f.lastName, sex: f.sex, birthDate: f.birthDate, nationality: f.nationality || undefined, email: f.email, phone: f.phone || '', profession: f.profession || undefined, situation: f.situation || undefined, territoryId: f.terr.arr, consent: true });
+      setDone(r); go(4);
+    } catch (e) { setErr(e.message); if (e.code === 'ACCOUNT_EXISTS') setDone({ exists: true }); }
+    setBusy(false);
+  };
+  const verify = async () => { setBusy(true); setErr(''); try { await api.post('/auth/verify-contact/confirm', { identifier: f.email, code }); await refresh(); go(5); } catch (e) { setErr(e.message); } setBusy(false); };
+  const resend = async () => { try { await api.post('/auth/verify-contact/request', { identifier: f.email }); setErr(''); } catch (e) { setErr(e.message); } };
+  const payment = (pays.data ?? []).find((p) => p.purpose === 'adhesion');
+
+  return <section className="section"><div className="container" style={{ maxWidth: 820 }}>
+    <h1>Adhérer à l’UJAM</h1><hr className="rule" />
+    <Stepper steps={STEPS} current={f.step} />
+    <p className="soft small">Votre saisie est enregistrée sur cet appareil : vous pouvez la reprendre à tout moment sans rien perdre.</p>
+    {err && <Alert kind="err">{err}{done?.exists && <> <Link to="/connexion">Se connecter</Link></>}</Alert>}
+
+    {f.step === 0 && <div className="card"><h2 style={{ fontSize: 30 }}>Où habitez-vous ?</h2><TerritoryPicker value={f.terr} onChange={(terr) => setF({ ...f, terr })} />
+      {country && <Alert kind="">Droits d’adhésion : <b>{country.fee ? <Money amount={country.fee.amount} currency={country.fee.currency} /> : 'à définir'}</b></Alert>}<Btn onClick={next}>Continuer</Btn></div>}
+
+    {f.step === 1 && <div className="card"><h2 style={{ fontSize: 30 }}>Vos informations</h2>
+      <Input label="Nom" value={f.lastName} onChange={set('lastName')} autoComplete="family-name" /><Input label="Prénoms" value={f.firstName} onChange={set('firstName')} autoComplete="given-name" />
+      <Select label="Sexe" value={f.sex} onChange={set('sex')} placeholder="Choisissez" options={[{ value: 'F', label: 'Féminin' }, { value: 'M', label: 'Masculin' }, { value: 'X', label: 'Autre / non précisé' }]} />
+      <Input label="Date de naissance" type="date" value={f.birthDate} onChange={set('birthDate')} autoComplete="bday" /><Input label="Nationalité" value={f.nationality} onChange={set('nationality')} />
+      <div className="row"><Btn kind="secondary" onClick={() => go(0)}>Retour</Btn><Btn onClick={next}>Continuer</Btn></div></div>}
+
+    {f.step === 2 && <div className="card"><h2 style={{ fontSize: 30 }}>Vos coordonnées</h2>
+      <Input label="Adresse e-mail" type="email" value={f.email} onChange={set('email')} autoComplete="email" hint="Un code de vérification y sera envoyé." />
+      <Input label="Téléphone WhatsApp (facultatif)" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" hint={`Avec ou sans indicatif${country ? ` (+${country.phone_prefix})` : ''}. Utilisé pour vos reçus et votre lien de paiement.`} />
+      <Input label="Profession" value={f.profession} onChange={set('profession')} /><Select label="Situation" value={f.situation} onChange={set('situation')} placeholder="Choisissez" options={SITUATIONS} />
+      <div className="row"><Btn kind="secondary" onClick={() => go(1)}>Retour</Btn><Btn onClick={next}>Continuer</Btn></div></div>}
+
+    {f.step === 3 && <div className="card"><h2 style={{ fontSize: 30 }}>Certification</h2>
+      <dl className="kv"><dt>Nom</dt><dd>{f.firstName} {f.lastName}</dd><dt>Naissance</dt><dd>{f.birthDate}</dd><dt>E-mail</dt><dd>{f.email}</dd>{f.phone && <><dt>Téléphone</dt><dd>{f.phone}</dd></>}{country && <><dt>Pays</dt><dd>{country.name}</dd><dt>Droits</dt><dd>{country.fee ? <Money amount={country.fee.amount} currency={country.fee.currency} /> : '—'}</dd></>}</dl>
+      <Check checked={f.consent} onChange={set('consent')} label="Je certifie l’exactitude des informations fournies et j’accepte le traitement de mes données personnelles." />
+      <Check checked={f.statutes} onChange={set('statutes')} label={<>J’accepte les <Link to="/p/statuts" target="_blank">statuts</Link> et les <Link to="/p/conditions" target="_blank">conditions d’utilisation</Link> de l’UJAM.</>} />
+      <div className="row"><Btn kind="secondary" onClick={() => go(2)}>Retour</Btn><Btn busy={busy} onClick={submit}>Valider mon adhésion</Btn></div></div>}
+
+    {f.step === 4 && <div className="card"><h2 style={{ fontSize: 30 }}>Vérification de votre adresse</h2>
+      <p>Nous avons envoyé un code à <b>{f.email}</b>. Saisissez-le pour sécuriser votre compte{done?.member_number ? <> (numéro UJAM : <b>{done.member_number}</b>)</> : ''}.</p>
+      <Input label="Code reçu" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
+      <div className="row"><Btn busy={busy} disabled={code.length < 4} onClick={verify}>Vérifier</Btn><Btn kind="secondary" onClick={resend}>Renvoyer le code</Btn><Btn kind="secondary" onClick={() => go(3)}>Modifier mes informations</Btn></div></div>}
+
+    {f.step === 5 && <div className="card"><h2 style={{ fontSize: 30 }}>Paiement des droits d’adhésion</h2>
+      {!user && <Alert kind="warn">Votre session a expiré. <Link to="/connexion?next=/adherer">Connectez-vous</Link> pour finaliser votre paiement.</Alert>}
+      {payment && <><PayPanel payment={payment} allowLater onChanged={() => { setDone({}); refresh(); }} />
+        {payment.paid && <><Alert kind="ok">Bienvenue ! Votre compte est actif.</Alert><Btn to="/espace" onClick={clear}>Accéder à mon espace</Btn></>}</>}
+      {user && !payment && !pays.loading && <Alert kind="ok">Votre adhésion est déjà réglée. <Link to="/espace">Mon espace</Link></Alert>}</div>}
+  </div></section>;
+}
