@@ -12,6 +12,23 @@
         "@fontsource/lora": "^5.3.0",
         "@fontsource/montserrat": "^5.3.0",
         "@simplewebauthn/browser": "^14.0.0",
+        "@tiptap/extension-bullet-list": "^3.35.1",
+        "@tiptap/extension-color": "^3.35.1",
+        "@tiptap/extension-font-family": "^3.35.1",
+        "@tiptap/extension-heading": "^3.35.1",
+        "@tiptap/extension-image": "^3.35.1",
+        "@tiptap/extension-link": "^3.35.1",
+        "@tiptap/extension-ordered-list": "^3.35.1",
+        "@tiptap/extension-table": "^3.35.1",
+        "@tiptap/extension-table-cell": "^3.35.1",
+        "@tiptap/extension-table-header": "^3.35.1",
+        "@tiptap/extension-table-row": "^3.35.1",
+        "@tiptap/extension-text-align": "^3.35.1",
+        "@tiptap/extension-text-style": "^3.35.1",
+        "@tiptap/extension-underline": "^3.35.1",
+        "@tiptap/pm": "^3.35.1",
+        "@tiptap/react": "^3.35.1",
+        "@tiptap/starter-kit": "^3.35.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-router-dom": "^7.18.7"
@@ -20,5 +37,8 @@
         "@vitejs/plugin-react": "^4.7.0",
         "axe-core": "^4.14.1",
         "vite": "^6.4.6"
+    },
+    "allowScripts": {
+        "esbuild@0.25.12": true
     }
 }

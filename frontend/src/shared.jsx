@@ -6,7 +6,7 @@ import { Select, Alert } from './ui.jsx';
 export const AFRICAN_COUNTRIES = [
   { iso: 'DZ', name: 'Algérie',              dial: '213', format: 'XXX XX XX XX',   ex: '551 23 45 67'   },
   { iso: 'AO', name: 'Angola',               dial: '244', format: 'XXX XXX XXX',    ex: '923 123 456'    },
-  { iso: 'BJ', name: 'Bénin',                dial: '229', format: 'XX XX XX XX XX', ex: '01 23 45 67 89' },
+  { iso: 'BJ', name: 'Bénin',                dial: '229', format: 'XX XX XX XX XX', ex: '01 94 11 94 76' },
   { iso: 'BW', name: 'Botswana',             dial: '267', format: 'XX XXX XXX',     ex: '71 123 456'     },
   { iso: 'BF', name: 'Burkina Faso',         dial: '226', format: 'XX XX XX XX',    ex: '70 12 34 56'    },
   { iso: 'BI', name: 'Burundi',              dial: '257', format: 'XX XX XX XX',    ex: '79 12 34 56'    },

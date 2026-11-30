@@ -61,7 +61,7 @@ export function membershipRoutes(ctx, r) {
   r.get('/me/card.pdf', wrap(async (req, res) => {
     const u = need(req);
     if (u.status !== 'active') throw forbidden('La carte est disponible une fois l’adhésion réglée');
-    const c = await ctx.geo.countryById(u.country_id);
+    const c = u.country_id ? await ctx.geo.countryById(u.country_id) : { name: 'UJAM International' };
     pdf(res, await memberCardPdf({ name: `${u.first_name} ${u.last_name}`, number: u.member_number, country: c.name, since: u.activated_at, status: u.status, verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}` }), `carte-${u.member_number}.pdf`);
   }));
   r.get('/public/verify/:number', wrap(async (req, res) => {

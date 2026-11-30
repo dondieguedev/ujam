@@ -176,7 +176,10 @@ export function createAuth(ctx) {
     async passkeyRegisterVerify(user, response, name) {
       const ch = await ctx.db.one(`select * from webauthn_challenges where user_id=$1 and purpose='register' and expires_at>now() order by expires_at desc limit 1`, [user.id]);
       if (!ch) throw bad('Défi expiré');
-      const v = await verifyRegistrationResponse({ response, expectedChallenge: ch.challenge, expectedOrigin: ctx.cfg.webauthn.origin, expectedRPID: ctx.cfg.webauthn.rpId });
+      const v = await verifyRegistrationResponse({
+        response, expectedChallenge: ch.challenge, expectedOrigin: ctx.cfg.webauthn.origin, expectedRPID: ctx.cfg.webauthn.rpId,
+        requireUserVerification: false,
+      });
       if (!v.verified) throw bad('Passkey non vérifiée');
       const c = v.registrationInfo.credential;
       await ctx.db.query('insert into passkeys(id,user_id,public_key,counter,transports,name) values ($1,$2,$3,$4,$5,$6)', [c.id, user.id, Buffer.from(c.publicKey), c.counter, JSON.stringify(c.transports ?? []), (name || 'Appareil').slice(0, 60)]);
@@ -184,19 +187,20 @@ export function createAuth(ctx) {
       return { id: c.id };
     },
     async passkeyLoginOptions() {
-      const opts = await generateAuthenticationOptions({ rpID: ctx.cfg.webauthn.rpId, userVerification: 'preferred' });
+      const opts = await generateAuthenticationOptions({ rpID: ctx.cfg.webauthn.rpId, userVerification: ctx.cfg.prod ? 'preferred' : 'discouraged' });
       await ctx.db.query(`insert into webauthn_challenges(challenge, purpose, expires_at) values ($1,'login', now() + interval '5 minutes')`, [opts.challenge]);
       return opts;
     },
     async passkeyLoginVerify(response, { ip, userAgent }) {
       const pk = await ctx.db.one('select * from passkeys where id=$1', [response?.id]);
-      if (!pk) throw unauthorized('Passkey inconnue');
+      if (!pk) throw unauthorized('Clé de connexion Inconnue');
       const clientData = JSON.parse(Buffer.from(response.response.clientDataJSON, 'base64url').toString());
       const ch = await ctx.db.one(`select * from webauthn_challenges where challenge=$1 and purpose='login' and expires_at>now()`, [clientData.challenge]);
       if (!ch) throw unauthorized('Défi expiré');
       const v = await verifyAuthenticationResponse({
         response, expectedChallenge: ch.challenge, expectedOrigin: ctx.cfg.webauthn.origin, expectedRPID: ctx.cfg.webauthn.rpId,
         credential: { id: pk.id, publicKey: new Uint8Array(pk.public_key), counter: Number(pk.counter), transports: pk.transports ?? undefined },
+        requireUserVerification: false,
       });
       if (!v.verified) throw unauthorized('Passkey invalide');
       await ctx.db.query('delete from webauthn_challenges where id=$1', [ch.id]);

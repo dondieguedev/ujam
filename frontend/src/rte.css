@@ -1,0 +1,218 @@
+/* ═══════════════════════════════════════════
+   RichText Editor (TipTap) - styles complets
+   ═══════════════════════════════════════════ */
+
+.rte-wrap {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+/* ── Toolbar ── */
+.rte-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.rte-btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  color: #334155;
+  font-family: inherit;
+}
+.rte-btn:hover { background: #e2e8f0; }
+.rte-btn.on    { background: #dbeafe; color: #0F5C6E; }
+.rte-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+.rte-sep {
+  width: 1px;
+  background: #e2e8f0;
+  margin: 0 4px;
+  align-self: stretch;
+  min-height: 20px;
+}
+
+.rte-select {
+  height: 26px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 12px;
+  padding: 0 4px;
+  color: #334155;
+  cursor: pointer;
+}
+
+/* Bouton couleur */
+.rte-color-btn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.rte-color-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.rte-color-bar {
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.rte-color-btn input[type="color"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+
+/* ── Zone d'édition ── */
+.rte-content {
+  min-height: 220px;
+  background: #fff;
+}
+
+.rte-content .rte-prosemirror,
+.rte-content .ProseMirror {
+  min-height: 220px;
+  padding: 14px 16px;
+  outline: none;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.rte-content .ProseMirror:focus { outline: none; }
+
+/* Placeholder */
+.rte-content .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #94a3b8;
+  pointer-events: none;
+  height: 0;
+}
+
+/* ── Titres ── */
+.rte-content h1 { font-size: 1.75rem; font-weight: 700; margin: 1rem 0 .5rem; line-height: 1.25; }
+.rte-content h2 { font-size: 1.4rem;  font-weight: 700; margin: 1rem 0 .5rem; line-height: 1.3; }
+.rte-content h3 { font-size: 1.2rem;  font-weight: 600; margin: .75rem 0 .5rem; }
+.rte-content h4 { font-size: 1.05rem; font-weight: 600; margin: .75rem 0 .5rem; }
+
+.rte-content p  { margin: .5rem 0; }
+.rte-content ul,
+.rte-content ol { padding-left: 1.5rem; margin: .5rem 0; }
+.rte-content li { margin: .15rem 0; }
+.rte-content blockquote {
+  border-left: 3px solid #cbd5e1;
+  padding-left: .75rem;
+  color: #64748b;
+  margin: .75rem 0;
+}
+.rte-content hr {
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  margin: 1rem 0;
+}
+.rte-content a {
+  color: #0F5C6E;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.rte-content code {
+  background: #f1f5f9;
+  padding: .1em .35em;
+  border-radius: 3px;
+  font-size: .9em;
+  font-family: ui-monospace, monospace;
+}
+.rte-content pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: .75rem 1rem;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: .75rem 0;
+}
+.rte-content pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+.rte-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+  margin: .5rem 0;
+}
+
+/* ── Tableaux ── */
+.rte-content .tableWrapper { overflow-x: auto; }
+
+.rte-content table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+}
+
+.rte-content table td,
+.rte-content table th {
+  border: 1px solid #cbd5e1;
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  min-width: 60px;
+  box-sizing: border-box;
+}
+
+.rte-content table th {
+  background: #f1f5f9;
+  font-weight: 600;
+  text-align: left;
+}
+
+.rte-content table .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(59, 130, 246, .15);
+  pointer-events: none;
+}
+
+.rte-content table p { margin: 0; }
+
+.rte-content .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background-color: #0F5C6E;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.rte-content.resize-cursor { cursor: col-resize; }
