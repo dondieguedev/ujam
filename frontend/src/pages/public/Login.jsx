@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
+import { AFRICAN_COUNTRIES, flagEmoji, formatPhone } from '../../shared.jsx';
 
 /* ── Icônes SVG ── */
 const IconMail = () => (
@@ -22,80 +23,9 @@ const IconKey = () => (
 );
 
 /* ── Drapeau Unicode depuis code ISO ── */
-const flag = (iso) => iso.toUpperCase().split('').map((c) => String.fromCodePoint(c.charCodeAt(0) + 127397)).join('');
-
-/* ── Pays africains — formats E.164 officiels (ITU-T 2024) ── */
-const AFRICAN_COUNTRIES = [
-  { iso: 'DZ', name: 'Algérie',               dial: '213', format: 'XXX XX XX XX',   ex: '551 23 45 67'  },
-  { iso: 'AO', name: 'Angola',                dial: '244', format: 'XXX XXX XXX',    ex: '923 123 456'   },
-  { iso: 'BJ', name: 'Bénin',                 dial: '229', format: 'XX XX XX XX XX', ex: '01 23 45 67 89'},
-  { iso: 'BW', name: 'Botswana',              dial: '267', format: 'XX XXX XXX',     ex: '71 123 456'    },
-  { iso: 'BF', name: 'Burkina Faso',          dial: '226', format: 'XX XX XX XX',    ex: '70 12 34 56'   },
-  { iso: 'BI', name: 'Burundi',               dial: '257', format: 'XX XX XX XX',    ex: '79 12 34 56'   },
-  { iso: 'CV', name: 'Cabo Verde',            dial: '238', format: 'XXX XX XX',      ex: '991 23 45'     },
-  { iso: 'CM', name: 'Cameroun',              dial: '237', format: 'X XX XX XX XX',  ex: '6 71 23 45 67' },
-  { iso: 'CF', name: 'Centrafrique',          dial: '236', format: 'XX XX XX XX',    ex: '75 12 34 56'   },
-  { iso: 'TD', name: 'Tchad',                 dial: '235', format: 'XX XX XX XX',    ex: '63 12 34 56'   },
-  { iso: 'KM', name: 'Comores',              dial: '269', format: 'XXX XX XX',      ex: '321 23 45'     },
-  { iso: 'CG', name: 'Congo',                 dial: '242', format: 'XX XXX XXXX',    ex: '06 123 4567'   },
-  { iso: 'CD', name: 'RD Congo',              dial: '243', format: 'XXX XXX XXX',    ex: '812 345 678'   },
-  { iso: 'CI', name: "Côte d'Ivoire",         dial: '225', format: 'XX XX XX XX XX', ex: '07 12 34 56 78'},
-  { iso: 'DJ', name: 'Djibouti',              dial: '253', format: 'XX XX XX XX',    ex: '77 12 34 56'   },
-  { iso: 'EG', name: 'Égypte',               dial: '20',  format: 'XXX XXXX XXXX',  ex: '100 1234 5678' },
-  { iso: 'GQ', name: 'Guinée équatoriale',    dial: '240', format: 'XXX XXX XXX',    ex: '222 123 456'   },
-  { iso: 'ER', name: 'Érythrée',             dial: '291', format: 'X XXX XXX',      ex: '7 123 456'     },
-  { iso: 'SZ', name: 'Eswatini',              dial: '268', format: 'XXXX XXXX',      ex: '7612 3456'     },
-  { iso: 'ET', name: 'Éthiopie',             dial: '251', format: 'XX XXX XXXX',    ex: '91 123 4567'   },
-  { iso: 'GA', name: 'Gabon',                 dial: '241', format: 'X XX XX XX XX',  ex: '0 60 12 34 56' },
-  { iso: 'GM', name: 'Gambie',                dial: '220', format: 'XXX XXXX',       ex: '301 2345'      },
-  { iso: 'GH', name: 'Ghana',                 dial: '233', format: 'XX XXX XXXX',    ex: '23 123 4567'   },
-  { iso: 'GN', name: 'Guinée',               dial: '224', format: 'XXX XXX XXX',    ex: '621 123 456'   },
-  { iso: 'GW', name: 'Guinée-Bissau',        dial: '245', format: 'XXX XXXX',       ex: '955 1234'      },
-  { iso: 'KE', name: 'Kenya',                 dial: '254', format: 'XXX XXX XXX',    ex: '712 345 678'   },
-  { iso: 'LS', name: 'Lesotho',               dial: '266', format: 'XXXX XXXX',      ex: '5012 3456'     },
-  { iso: 'LR', name: 'Libéria',              dial: '231', format: 'XXX XXX XXX',    ex: '880 123 456'   },
-  { iso: 'LY', name: 'Libye',                dial: '218', format: 'XX XXX XXXX',    ex: '91 123 4567'   },
-  { iso: 'MG', name: 'Madagascar',            dial: '261', format: 'XX XX XXX XX',   ex: '32 12 345 67'  },
-  { iso: 'MW', name: 'Malawi',                dial: '265', format: 'X XXXX XXXX',    ex: '9 9123 4567'   },
-  { iso: 'ML', name: 'Mali',                  dial: '223', format: 'XX XX XX XX',    ex: '65 12 34 56'   },
-  { iso: 'MR', name: 'Mauritanie',            dial: '222', format: 'XXXX XXXX',      ex: '2212 3456'     },
-  { iso: 'MU', name: 'Maurice',               dial: '230', format: 'XXXX XXXX',      ex: '5712 3456'     },
-  { iso: 'MA', name: 'Maroc',                 dial: '212', format: 'XXX XXX XXX',    ex: '612 345 678'   },
-  { iso: 'MZ', name: 'Mozambique',            dial: '258', format: 'XX XXX XXXX',    ex: '82 123 4567'   },
-  { iso: 'NA', name: 'Namibie',               dial: '264', format: 'XX XXX XXXX',    ex: '81 123 4567'   },
-  { iso: 'NE', name: 'Niger',                 dial: '227', format: 'XX XX XX XX',    ex: '90 12 34 56'   },
-  { iso: 'NG', name: 'Nigéria',              dial: '234', format: 'XXX XXX XXXX',   ex: '802 123 4567'  },
-  { iso: 'RW', name: 'Rwanda',                dial: '250', format: 'XXX XXX XXX',    ex: '788 123 456'   },
-  { iso: 'ST', name: 'Sao Tomé-et-Principe', dial: '239', format: 'XXX XXXX',       ex: '981 2345'      },
-  { iso: 'SN', name: 'Sénégal',              dial: '221', format: 'XX XXX XX XX',   ex: '77 123 45 67'  },
-  { iso: 'SC', name: 'Seychelles',            dial: '248', format: 'X XX XX XX',     ex: '2 51 23 45'    },
-  { iso: 'SL', name: 'Sierra Leone',          dial: '232', format: 'XX XXXXXX',      ex: '76 123456'     },
-  { iso: 'SO', name: 'Somalie',               dial: '252', format: 'X XXX XXXX',     ex: '6 123 4567'    },
-  { iso: 'ZA', name: 'Afrique du Sud',        dial: '27',  format: 'XX XXX XXXX',    ex: '82 123 4567'   },
-  { iso: 'SS', name: 'Soudan du Sud',         dial: '211', format: 'XXX XXX XXX',    ex: '912 345 678'   },
-  { iso: 'SD', name: 'Soudan',                dial: '249', format: 'XX XXX XXXX',    ex: '91 123 4567'   },
-  { iso: 'TZ', name: 'Tanzanie',              dial: '255', format: 'XXX XXX XXX',    ex: '712 345 678'   },
-  { iso: 'TG', name: 'Togo',                  dial: '228', format: 'XX XX XX XX',    ex: '90 12 34 56'   },
-  { iso: 'TN', name: 'Tunisie',               dial: '216', format: 'XX XXX XXX',     ex: '20 123 456'    },
-  { iso: 'UG', name: 'Ouganda',               dial: '256', format: 'XXX XXX XXX',    ex: '712 345 678'   },
-  { iso: 'ZM', name: 'Zambie',                dial: '260', format: 'XX XXX XXXX',    ex: '97 123 4567'   },
-  { iso: 'ZW', name: 'Zimbabwe',              dial: '263', format: 'XX XXX XXXX',    ex: '77 123 4567'   },
-];
+/* flag, formatPhone, AFRICAN_COUNTRIES importés depuis shared.jsx */
 
 const DEFAULT_COUNTRY = AFRICAN_COUNTRIES.find((c) => c.iso === 'BJ');
-
-/* Formate le numéro selon le pattern du pays */
-function formatPhone(raw, pattern) {
-  const digits = raw.replace(/\D/g, '');
-  const slots = pattern.replace(/[^X\s]/g, '').trim();
-  let out = '', di = 0;
-  for (let i = 0; i < pattern.length && di < digits.length; i++) {
-    if (pattern[i] === 'X') { out += digits[di++]; }
-    else if (pattern[i] === ' ' && di > 0 && di < digits.length) { out += ' '; }
-    else if (pattern[i] !== 'X' && pattern[i] !== ' ') { out += pattern[i]; }
-  }
-  return out;
-}
 
 export default function Login() {
   const nav = useNavigate();
@@ -236,7 +166,7 @@ export default function Login() {
               <div className="login-phone-row">
                 {/* Sélecteur pays */}
                 <button type="button" className="login-country-btn" onClick={() => setShowCountries(!showCountries)} aria-label="Choisir le pays">
-                  <span className="login-country-flag">{flag(country.iso)}</span>
+                  <span className="login-country-flag">{flagEmoji(country.iso)}</span>
                   <span className="login-country-dial">+{country.dial}</span>
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
@@ -265,7 +195,7 @@ export default function Login() {
                     {filteredCountries.map((c) => (
                       <button key={c.iso} type="button" className={`login-country-item ${c.iso === country.iso ? 'on' : ''}`} onClick={() => handleCountry(c)}>
                         <span className="login-country-item-left">
-                          <span className="login-country-item-flag">{flag(c.iso)}</span>
+                          <span className="login-country-item-flag">{flagEmoji(c.iso)}</span>
                           <span className="login-country-item-name">{c.name}</span>
                         </span>
                         <span className="login-country-item-dial">+{c.dial}</span>

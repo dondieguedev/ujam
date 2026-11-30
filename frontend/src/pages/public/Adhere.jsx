@@ -3,7 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Btn, Check, Input, Money, Select, Stepper, useAsync } from '../../ui.jsx';
-import { TerritoryPicker, SITUATIONS, useLocalDraft, useCountry } from '../../shared.jsx';
+import { TerritoryPicker, SITUATIONS, useLocalDraft, useCountry, PhoneInput } from '../../shared.jsx';
 import { PayPanel } from '../../pay.jsx';
 
 const STEPS = ['Territoire', 'Identité', 'Contact', 'Certification', 'Vérification', 'Paiement'];
@@ -23,7 +23,7 @@ export default function Adhere() {
   const valid = [
     () => f.terr?.arr ? '' : 'Choisissez votre pays puis votre arrondissement.',
     () => (!f.firstName.trim() || !f.lastName.trim() ? 'Indiquez votre nom et vos prénoms.' : !f.sex ? 'Indiquez votre sexe.' : !f.birthDate ? 'Indiquez votre date de naissance.' : ''),
-    () => (!/^\S+@\S+\.\S+$/.test(f.email) ? 'Indiquez une adresse e-mail valide : elle sert à vérifier votre compte.' : !f.phone.trim() ? 'Indiquez votre numéro de téléphone WhatsApp.' : ''),
+    () => (!/^\S+@\S+\.\S+$/.test(f.email) ? 'Indiquez une adresse e-mail valide : elle sert à vérifier votre compte.' : f.phone.replace(/\D/g, '').length < 8 ? 'Indiquez votre numéro de téléphone WhatsApp.' : ''),
     () => (!f.consent || !f.statutes ? 'Vous devez accepter les statuts et le traitement de vos données.' : ''),
   ];
   const next = () => { const m = valid[f.step]?.(); if (m) return setErr(m); go(f.step + 1); };
@@ -74,7 +74,7 @@ export default function Adhere() {
 
     {f.step === 2 && <div className="card"><h2 style={{ fontSize: 30 }}>Vos coordonnées</h2>
       <Input label="Adresse e-mail" type="email" value={f.email} onChange={set('email')} autoComplete="email" hint="Un code de vérification y sera envoyé." />
-      <Input label="Téléphone WhatsApp" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} autoComplete="tel" required hint={`Avec indicatif pays${country ? ` (+${country.phone_prefix})` : ''}. Utilisé pour vos reçus et votre lien de paiement.`} />
+      <PhoneInput label="Téléphone WhatsApp" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} required defaultIso={country?.iso2 ?? 'BJ'} hint="Utilisé pour vos reçus et votre lien de paiement." />
       <Input label="Profession" value={f.profession} onChange={set('profession')} /><Select label="Situation" value={f.situation} onChange={set('situation')} placeholder="Choisissez" options={SITUATIONS} />
       <div className="row"><Btn kind="secondary" onClick={() => go(1)}>Retour</Btn><Btn onClick={next}>Continuer</Btn></div></div>}
 

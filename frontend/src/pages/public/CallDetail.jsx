@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Badge, Btn, Check, Input, Money, Select, fmtDate, useAsync } from '../../ui.jsx';
-import { TerritoryPicker, SITUATIONS, useCountry } from '../../shared.jsx';
+import { TerritoryPicker, SITUATIONS, useCountry, PhoneInput } from '../../shared.jsx';
 import { LEVEL } from './Calls.jsx';
 
 export default function CallDetail() {
@@ -54,7 +54,7 @@ export default function CallDetail() {
           <Input label="Nom" value={f.lastName} onChange={set('lastName')} autoComplete="family-name" /><Input label="Prénoms" value={f.firstName} onChange={set('firstName')} autoComplete="given-name" />
           <Select label="Sexe" value={f.sex} onChange={set('sex')} placeholder="Choisissez" options={[{ value: 'F', label: 'Féminin' }, { value: 'M', label: 'Masculin' }, { value: 'X', label: 'Autre / non précisé' }]} />
           <Input label="Date de naissance" type="date" value={f.birthDate} onChange={set('birthDate')} /><Input label="Adresse e-mail" type="email" value={f.email} onChange={set('email')} hint="Un code de vérification y sera envoyé." />
-          <Input label="Téléphone WhatsApp (facultatif)" type="tel" value={f.phone} onChange={set('phone')} hint={country ? `Indicatif +${country.phone_prefix}` : ''} />
+          <PhoneInput label="Téléphone WhatsApp (facultatif)" value={f.phone} onChange={(v) => set('phone')({ target: { value: v } })} hint={country ? `Indicatif +${country.phone_prefix}` : ''} />
           <Input label="Profession" value={f.profession} onChange={set('profession')} /><Select label="Situation" value={f.situation} onChange={set('situation')} placeholder="Choisissez" options={SITUATIONS} />
           <Check checked={f.consent} onChange={set('consent')} label="Je certifie l’exactitude de ces informations et j’accepte les statuts et le traitement de mes données personnelles." /></>}
         <Btn busy={busy} disabled={!canGo} onClick={start(c)}>Commencer ma candidature</Btn></div>}
