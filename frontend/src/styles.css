@@ -159,3 +159,134 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
 }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } .reveal { opacity:1; transform:none; } .hero .slide { transition:none; } }
 @media print { .header,.footer,.side,.hero-ctl,.btn { display:none !important; } body { color:#000; background:#fff; } }
+
+/* ===== Page de connexion — charte UJAM v1.1 ===== */
+/* Fond : logo UJAM centré, plein écran, sans coupure — Nuit UJAM en fond */
+.login-page {
+  min-height:calc(100vh - 96px);
+  display:flex; align-items:center; justify-content:center;
+  padding:40px 16px;
+  background-color:var(--ujam-nuit);
+  background-image:url('/logo.png');
+  background-repeat:no-repeat;
+  background-position:center center;
+  background-size:contain;
+  flex:1;
+}
+
+/* Carte : Surface Nuit (#0E2A33) — cartes du thème sombre, section 6 */
+.login-card {
+  position:relative; z-index:1;
+  width:100%; max-width:420px;
+  background:var(--ujam-surface);
+  border:1px solid var(--ujam-ligne);
+  border-radius:var(--radius);
+  padding:36px 32px 28px;
+  box-shadow:0 8px 32px rgba(7,22,27,.6);
+  animation:login-appear .6s cubic-bezier(.22,1,.36,1) both;
+  color:var(--text);
+}
+@keyframes login-appear { from { opacity:0; transform:translateY(28px); } to { opacity:1; transform:none; } }
+
+/* En-tête */
+.login-header { text-align:center; margin-bottom:24px; }
+.login-logo { width:72px; height:72px; border-radius:50%; border:3px solid var(--ujam-or); margin-bottom:12px; }
+/* Titre : Jaune Soleil sur Nuit UJAM — AAA 16,76:1 — section 8 */
+.login-title { font-family:var(--font-title); font-size:28px; font-weight:700; color:var(--ujam-jaune); margin:0 0 6px; }
+/* Texte secondaire : Bleu Ciel sur Nuit — AAA 11,58:1 — section 8 */
+.login-sub { font-size:15px; color:var(--ujam-bleu-ciel); margin:0; }
+
+/* Alertes */
+.login-alert { padding:12px 16px; border-radius:12px; font-size:15px; margin-bottom:16px; }
+/* Erreur : Rouge d'erreur #A01818 — section 4.1 */
+.login-alert.err { background:var(--ujam-erreur); border:1px solid var(--ujam-erreur); color:#FFFFFF; }
+/* Succès : Bleu Profond — section 12 */
+.login-alert.ok  { background:var(--ujam-bleu-profond); border:1px solid var(--ujam-bleu-profond); color:#FFFFFF; }
+
+/* Onglets — fond : Nuit UJAM ; actif : Surface Nuit avec texte Jaune Soleil */
+.login-tabs { display:flex; gap:8px; margin-bottom:24px; background:var(--ujam-nuit); padding:4px; border-radius:var(--radius); border:1px solid var(--ujam-ligne); }
+.login-tab { flex:1; display:flex; flex-direction:row; align-items:center; justify-content:center; gap:8px; padding:11px 8px; border:0; border-radius:12px; cursor:pointer; background:transparent; color:var(--ujam-bleu-ciel); font-family:var(--font-body); font-size:13px; font-weight:600; transition:all .2s ease; }
+.login-tab:hover { background:var(--ujam-ligne); color:#FFFFFF; }
+/* Onglet actif : Surface Nuit, texte Jaune Soleil — section 6 rubrique active */
+.login-tab.on { background:var(--ujam-bleu-profond); color:var(--ujam-jaune); }
+.login-tab-label { font-size:12px; }
+
+/* Formulaire */
+.login-form { margin-bottom:4px; }
+.login-field { position:relative; margin-bottom:16px; }
+/* Label : Blanc sur Surface Nuit — AAA 15,03:1 — section 8 */
+.login-label { display:block; font-size:14px; font-weight:600; color:#FFFFFF; margin-bottom:8px; }
+/* Champ : hauteur 56px, bordure 2px Ligne Nuit — section 12 composants */
+.login-input { width:100%; padding:14px 16px; border-radius:12px; border:2px solid var(--ujam-ligne); background:var(--ujam-nuit); color:#FFFFFF; font:400 17px/1.4 var(--font-body); outline:none; transition:border-color .2s; box-sizing:border-box; }
+.login-input::placeholder { color:var(--ujam-bleu-ciel); opacity:.6; }
+/* Focus : contour Jaune Soleil 3px — section 6 focus clavier */
+.login-input:focus { border-color:var(--ujam-jaune); outline:none; }
+.login-input-code { text-align:center; letter-spacing:6px; font-size:22px; font-weight:700; }
+/* Hint : Bleu Ciel — texte secondaire thème sombre — section 6 */
+.login-hint { font-size:13px; color:var(--ujam-bleu-ciel); margin-top:6px; display:block; }
+
+/* Bouton principal : Jaune Soleil (#FDFC04), texte Noir UJAM — section 6 & 12 */
+.login-btn-primary { width:100%; min-height:56px; padding:0 30px; border:0; border-radius:999px; cursor:pointer; background:var(--ujam-jaune); color:var(--ujam-noir); font:700 18px/1 var(--font-body); transition:transform .2s ease, background-color .2s ease; margin-bottom:10px; }
+.login-btn-primary:hover:not(:disabled) { background:#FFFFFF; transform:translateY(-2px); }
+.login-btn-primary:disabled { opacity:.5; cursor:not-allowed; }
+
+/* Bouton ghost : bordure + texte Bleu Afrique — section 6 bouton secondaire */
+.login-btn-ghost { width:100%; min-height:48px; padding:0 20px; border:2px solid var(--ujam-bleu); border-radius:999px; cursor:pointer; background:transparent; color:var(--ujam-bleu); font:600 15px/1 var(--font-body); transition:all .2s; }
+.login-btn-ghost:hover { background:var(--ujam-bleu); color:var(--ujam-noir); }
+
+/* Passkey */
+.login-passkey-desc { text-align:center; color:var(--ujam-bleu-ciel); font-size:15px; margin-bottom:20px; line-height:1.5; }
+
+/* Séparateur — Ligne Nuit */
+.login-sep { display:flex; align-items:center; gap:12px; margin:16px 0; color:var(--ujam-bleu-ciel); font-size:14px; }
+.login-sep::before, .login-sep::after { content:''; flex:1; height:1px; background:var(--ujam-ligne); }
+
+/* Google — bouton custom conforme charte : Surface Nuit, texte Blanc, bordure Ligne Nuit */
+.login-btn-google {
+  width:100%; min-height:56px; padding:0 20px;
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  border:2px solid var(--ujam-ligne); border-radius:999px; cursor:pointer;
+  background:var(--ujam-surface); color:#FFFFFF;
+  font:600 17px/1 var(--font-body); transition:border-color .2s, background .2s;
+  margin-bottom:8px;
+}
+.login-btn-google:hover { border-color:var(--ujam-bleu); background:var(--ujam-nuit); }
+
+/* Pied — texte Bleu Ciel, lien Jaune Soleil */
+.login-footer { text-align:center; margin-top:16px; font-size:14px; color:var(--ujam-bleu-ciel); }
+.login-link { color:var(--ujam-jaune); font-weight:600; text-decoration:underline; }
+.login-link:hover { color:#FFFFFF; }
+
+/* Sélecteur de pays */
+.login-phone-row { display:flex; gap:8px; align-items:stretch; }
+.login-country-btn { display:flex; align-items:center; gap:6px; padding:0 12px; border:2px solid var(--ujam-ligne); border-radius:12px; background:var(--ujam-nuit); color:#FFFFFF; cursor:pointer; font-family:var(--font-body); font-size:14px; font-weight:600; white-space:nowrap; transition:border-color .2s; min-height:52px; }
+.login-country-btn:hover { border-color:var(--ujam-jaune); }
+.login-country-flag { font-size:20px; line-height:1; }
+.login-country-dial { font-size:15px; font-weight:700; color:var(--ujam-jaune); }
+.login-phone-input { flex:1; min-width:0; }
+
+/* Dropdown pays — Surface Nuit, bordure Ligne Nuit */
+.login-country-dropdown { position:absolute; left:0; right:0; top:calc(100% + 8px); z-index:100; background:var(--ujam-surface); border:1px solid var(--ujam-ligne); border-radius:var(--radius); padding:8px; box-shadow:0 8px 24px rgba(7,22,27,.5); }
+.login-country-search { width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--ujam-ligne); background:var(--ujam-nuit); color:#FFFFFF; font:400 15px var(--font-body); outline:none; box-sizing:border-box; margin-bottom:6px; }
+.login-country-search::placeholder { color:var(--ujam-bleu-ciel); opacity:.6; }
+.login-country-search:focus { border-color:var(--ujam-jaune); }
+.login-country-list { max-height:220px; overflow-y:auto; }
+.login-country-list::-webkit-scrollbar { width:4px; }
+.login-country-list::-webkit-scrollbar-track { background:transparent; }
+.login-country-list::-webkit-scrollbar-thumb { background:var(--ujam-ligne); border-radius:4px; }
+.login-country-item { width:100%; display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border:0; border-radius:10px; cursor:pointer; background:transparent; color:#FFFFFF; font:400 14px var(--font-body); transition:background .15s; }
+.login-country-item:hover { background:var(--ujam-ligne); }
+/* Item actif : Bleu Profond, texte Jaune Soleil — section 8 */
+.login-country-item.on { background:var(--ujam-bleu-profond); color:var(--ujam-jaune); font-weight:600; }
+.login-country-item-left { display:flex; align-items:center; gap:10px; }
+.login-country-item-flag { font-size:18px; }
+.login-country-item-name { text-align:left; }
+.login-country-item-dial { font-size:13px; color:var(--ujam-bleu-ciel); }
+.login-country-item.on .login-country-item-dial { color:var(--ujam-sable); }
+
+@media (max-width:480px) {
+  .login-card { padding:28px 20px 24px; }
+  .login-title { font-size:24px; }
+  .login-tab-label { display:none; }
+  .login-tab { padding:12px; }
+}

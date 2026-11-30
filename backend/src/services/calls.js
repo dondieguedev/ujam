@@ -58,6 +58,10 @@ export function createCalls(ctx) {
   api.canReview = async (actor, call) => actor.is_root || (await ctx.rbac.can(actor, 'call.review', { countryId: call.country_id, territoryId: call.territory_id ?? undefined }));
 
   api.expandUnits = async (level, scope = {}) => {
+    // Bureau de coordination : unique, global, pas de rattachement territorial
+    if (level === 'coordination') {
+      return [{ countryId: null, territoryId: null }];
+    }
     if (level === 'national') {
       const rows = scope.allCountries ? await ctx.db.query('select id from countries where active') : await ctx.db.query('select id from countries where id = any($1::uuid[])', [scope.countryIds ?? []]);
       return rows.map((r) => ({ countryId: r.id }));

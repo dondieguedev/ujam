@@ -23,7 +23,7 @@ export default function CallNew() {
   const lvl = { departmental: 1, communal: 2, territorial: 3 }[f.bureauLevel];
   const unitsParent = f.type === 'A' && lvl > 1 ? t.filter((x) => x.level === lvl - 1) : [];
   const units = f.type === 'A' && lvl ? t.filter((x) => x.level === lvl && (f.parentIds.length ? f.parentIds.includes(x.parent_id) : true)) : [];
-  const defaultPosts = { national: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], departmental: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], communal: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], territorial: ['Responsable d’arrondissement', 'Secrétaire', 'Chargé de mission'] };
+  const defaultPosts = { coordination: ['Membre de la coordination'], national: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], departmental: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], communal: ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de mission'], territorial: ['Responsable d’arrondissement', 'Secrétaire', 'Chargé de mission'] };
   const keyOf = { 'Président': 'president', 'Vice-président': 'vice_president', 'Secrétaire général': 'secretary_general', 'Trésorier': 'treasurer', 'Chargé de mission': 'officer', 'Responsable d’arrondissement': 'president', 'Secrétaire': 'secretary' };
 
   const payload = () => {
@@ -54,7 +54,7 @@ export default function CallNew() {
 
     {s === 1 && <Card><h2 style={{ fontSize: 28 }}>Postes à pourvoir</h2>
       {f.type === 'A' && <><p className="soft">Sans sélection, tous les postes vacants du bureau sont ouverts. Sinon, cochez ceux que vous souhaitez ouvrir.</p>
-        {defaultPosts[f.bureauLevel].map((title) => { const key = keyOf[title]; const on = f.posts.find((p) => p.key === key); return <div className="check" key={key}><input id={'p' + key} type="checkbox" checked={!!on} onChange={() => patch({ posts: on ? f.posts.filter((p) => p.key !== key) : [...f.posts, { key, title, seats: key === 'officer' ? 5 : 1, mode: 'single' }] })} /><label htmlFor={'p' + key}>{title}</label></div>; })}</>}
+        {(defaultPosts[f.bureauLevel] ?? defaultPosts['national']).map((title) => { const key = keyOf[title]; const on = f.posts.find((p) => p.key === key); return <div className="check" key={key}><input id={'p' + key} type="checkbox" checked={!!on} onChange={() => patch({ posts: on ? f.posts.filter((p) => p.key !== key) : [...f.posts, { key, title, seats: key === 'officer' ? 5 : 1, mode: 'single' }] })} /><label htmlFor={'p' + key}>{title}</label></div>; })}</>}
       {f.posts.map((p, i) => <Card key={i} className="flat mb"><b>{p.title}</b><div className="filters"><Input label="Nombre de places" type="number" min="1" value={p.seats} onChange={(e) => patch({ posts: f.posts.map((x, j) => (j === i ? { ...x, seats: Number(e.target.value) } : x)) })} />
         {f.type === 'A' && <Select label="Candidatures" value={p.mode} onChange={(e) => patch({ posts: f.posts.map((x, j) => (j === i ? { ...x, mode: e.target.value } : x)) })} options={[{ value: 'single', label: 'Unique : attribution automatique au premier dossier payé' }, { value: 'multiple', label: 'Multiples : étude et validation par la commission' }]} />}</div>
         {f.type === 'B' && <Btn small kind="secondary" onClick={() => patch({ posts: f.posts.filter((_, j) => j !== i) })}>Retirer</Btn>}</Card>)}
