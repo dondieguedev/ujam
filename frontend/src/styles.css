@@ -163,32 +163,42 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
 /* ===== Page de connexion — charte UJAM v1.1 ===== */
 /* Fond : logo UJAM centré, plein écran, sans coupure — Nuit UJAM en fond */
 .login-page {
-  min-height:calc(100vh - 96px);
+  position:fixed; inset:0;
   display:flex; align-items:center; justify-content:center;
-  padding:40px 16px;
+  overflow:auto; padding:24px 16px;
   background-color:var(--ujam-nuit);
   background-image:url('/logo.png');
   background-repeat:no-repeat;
   background-position:center center;
   background-size:contain;
-  flex:1;
 }
 
-/* Carte : Surface Nuit (#0E2A33) — cartes du thème sombre, section 6 */
+/* Carte glassmorphism — verre dépoli sur fond UJAM */
 .login-card {
   position:relative; z-index:1;
   width:100%; max-width:420px;
-  background:var(--ujam-surface);
+  background:rgba(14, 42, 51, 0.55);
+  backdrop-filter:blur(20px) saturate(1.2);
+  -webkit-backdrop-filter:blur(20px) saturate(1.2);
   border:1px solid var(--ujam-ligne);
   border-radius:var(--radius);
   padding:36px 32px 28px;
-  box-shadow:0 8px 32px rgba(7,22,27,.6);
+  box-shadow:0 8px 32px rgba(7,22,27,.5);
   animation:login-appear .6s cubic-bezier(.22,1,.36,1) both;
   color:var(--text);
 }
 @keyframes login-appear { from { opacity:0; transform:translateY(28px); } to { opacity:1; transform:none; } }
 
-/* En-tête */
+/* Bouton retour accueil — Bleu Ciel sur Nuit UJAM */
+.login-back {
+  position:fixed; top:20px; left:24px; z-index:10;
+  display:inline-flex; align-items:center; gap:8px;
+  padding:10px 18px; border-radius:999px;
+  background:var(--ujam-surface); border:1px solid var(--ujam-ligne);
+  color:var(--ujam-bleu-ciel); font:600 15px var(--font-body);
+  text-decoration:none; transition:border-color .2s, color .2s;
+}
+.login-back:hover { border-color:var(--ujam-jaune); color:var(--ujam-jaune); }
 .login-header { text-align:center; margin-bottom:24px; }
 .login-logo { width:72px; height:72px; border-radius:50%; border:3px solid var(--ujam-or); margin-bottom:12px; }
 /* Titre : Jaune Soleil sur Nuit UJAM — AAA 16,76:1 — section 8 */

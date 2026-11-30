@@ -22,11 +22,13 @@ function Admin() { const { can, roles } = useAuth(); return <Shell groups={admin
 
 export default function App() {
   return <Suspense fallback={<Spinner />}><Routes>
+    {/* Page de connexion : layout plein écran sans header/footer */}
+    <Route path="connexion" element={<Login />} />
     <Route element={<PublicLayout />}>
       <Route index element={<Home />} /><Route path="actualites" element={<News />} /><Route path="actualites/:slug" element={<Article />} /><Route path="p/:slug" element={<Page />} />
       <Route path="pays" element={<Countries />} /><Route path="pays/:iso" element={<Country />} /><Route path="institutions" element={<Institutions />} />
       <Route path="appels" element={<Calls />} /><Route path="appels/:id" element={<CallDetail />} /><Route path="candidature/:id" element={<Candidacy />} />
-      <Route path="adherer" element={<Adhere />} /><Route path="connexion" element={<Login />} /><Route path="contact" element={<Contact />} />
+      <Route path="adherer" element={<Adhere />} /><Route path="contact" element={<Contact />} />
       <Route path="paiement/lien/:token" element={<PayLink />} /><Route path="paiement/retour" element={<PayReturn />} /><Route path="paiement/simulation/:id" element={<MockPay />} /><Route path="verification/:number" element={<Verify />} />
       <Route path="*" element={<Page notFound />} />
     </Route>
