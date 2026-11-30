@@ -68,9 +68,103 @@ const render = async (ctx, template, data) => {
   return { ...base, over };
 };
 
-const htmlWrap = (subject, text) => {
-  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#0F5C6E">$1</a>');
-  return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#010101"><div style="background:#07161B;color:#FDFC04;padding:16px 20px;font-weight:700;font-size:20px">UJAM</div><div style="padding:20px;font-size:17px;line-height:1.6">${esc(text)}</div></div>`;
+const htmlWrap = (subject, text, appUrl = '') => {
+  const esc = (s) => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\n/g, '<br>')
+    .replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="color:#0F5C6E;text-decoration:underline">$1</a>`);
+
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:#F7F1E5;font-family:'Montserrat',Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#F7F1E5;padding:32px 0;">
+  <tr><td align="center">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
+
+      <!-- EN-TÊTE : Nuit UJAM + Jaune Soleil -->
+      <tr>
+        <td style="background:#07161B;border-radius:16px 16px 0 0;padding:28px 32px;text-align:center;">
+          <table width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="text-align:center;">
+                <!-- Logo texte UJAM -->
+                <div style="display:inline-block;width:72px;height:72px;background:#FDFC04;border-radius:50%;line-height:72px;text-align:center;font-size:20px;font-weight:900;color:#07161B;font-family:Arial,sans-serif;margin-bottom:16px;">
+                  UJAM
+                </div>
+                <br>
+                <!-- Nom complet -->
+                <span style="font-family:Georgia,serif;font-size:22px;font-weight:700;color:#FDFC04;letter-spacing:1px;">
+                  Union des Jeunes d&rsquo;Afrique et Madagascar
+                </span>
+                <br>
+                <!-- Filet Or Étoile -->
+                <div style="width:80px;height:3px;background:#C87A1C;margin:12px auto 0;border-radius:2px;"></div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+
+      <!-- CORPS : Blanc -->
+      <tr>
+        <td style="background:#FFFFFF;padding:36px 40px 28px;">
+          <!-- Sujet -->
+          <h2 style="margin:0 0 20px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0F5C6E;line-height:1.3;">
+            ${esc(subject)}
+          </h2>
+          <!-- Contenu -->
+          <div style="font-size:17px;line-height:1.7;color:#010101;">
+            ${esc(text)}
+          </div>
+        </td>
+      </tr>
+
+      <!-- SÉPARATEUR Or Étoile -->
+      <tr>
+        <td style="background:#FFFFFF;padding:0 40px;">
+          <div style="height:3px;background:#C87A1C;border-radius:2px;"></div>
+        </td>
+      </tr>
+
+      <!-- PIED DE PAGE : Nuit UJAM -->
+      <tr>
+        <td style="background:#07161B;border-radius:0 0 16px 16px;padding:24px 32px;">
+          <table width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="text-align:center;">
+                <!-- Liens institutionnels -->
+                <p style="margin:0 0 10px;font-size:14px;color:#9FD6E3;">
+                  <a href="${appUrl}" style="color:#9FD6E3;text-decoration:none;">ujam.org</a>
+                  &nbsp;&bull;&nbsp;
+                  <a href="${appUrl}/p/confidentialite" style="color:#9FD6E3;text-decoration:none;">Confidentialité</a>
+                  &nbsp;&bull;&nbsp;
+                  <a href="${appUrl}/p/mentions-legales" style="color:#9FD6E3;text-decoration:none;">Mentions légales</a>
+                </p>
+                <!-- Signature -->
+                <p style="margin:0 0 6px;font-size:15px;font-weight:600;color:#FDFC04;">
+                  Union des Jeunes d&rsquo;Afrique et Madagascar (UJAM)
+                </p>
+                <p style="margin:0;font-size:13px;color:#BDA57B;">
+                  Ce message a été envoyé automatiquement &mdash; ne pas répondre directement.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>`;
 };
 
 /** Crée les lignes d'envoi (boîte d'envoi) ; l'envoi réel est fait par process(). */
@@ -108,7 +202,7 @@ export function createNotifier(ctx) {
       try {
         let ref = null;
         if (n.channel === 'inapp') { /* rien à envoyer */ }
-        else if (n.channel === 'email') { const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body) }); ref = r.id; }
+        else if (n.channel === 'email') { const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body, ctx.cfg.appUrl) }); ref = r.id; }
         else if (n.channel === 'whatsapp') {
           const r = await ctx.convessa.send(n.to_addr, n.body); ref = r.messageId;
           if (cfg.whatsapp_min_interval_ms) await ctx.sleep(cfg.whatsapp_min_interval_ms);

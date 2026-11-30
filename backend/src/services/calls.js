@@ -58,17 +58,38 @@ export function createCalls(ctx) {
   api.canReview = async (actor, call) => actor.is_root || (await ctx.rbac.can(actor, 'call.review', { countryId: call.country_id, territoryId: call.territory_id ?? undefined }));
 
   api.expandUnits = async (level, scope = {}) => {
-    // Bureau de coordination : unique, global, pas de rattachement territorial
     if (level === 'coordination') {
       return [{ countryId: null, territoryId: null }];
     }
     if (level === 'national') {
-      const rows = scope.allCountries ? await ctx.db.query('select id from countries where active') : await ctx.db.query('select id from countries where id = any($1::uuid[])', [scope.countryIds ?? []]);
+      const rows = scope.allCountries
+        ? await ctx.db.query('select id from countries where active')
+        : (scope.countryIds?.length
+          ? await ctx.db.query('select id from countries where id = any($1::uuid[])', [scope.countryIds])
+          : []);
       return rows.map((r) => ({ countryId: r.id }));
     }
     const L = { departmental: 1, communal: 2, territorial: 3 }[level];
     if (!L) throw bad('Niveau de bureau invalide pour un appel');
-    const rows = await ctx.db.query(`select id, country_id from territories where level=$1 and active and (id = any($2::uuid[]) or parent_id = any($3::uuid[]) or country_id = any($4::uuid[]))`, [L, scope.territoryIds ?? [], scope.parentIds ?? [], scope.countryIds ?? []]);
+
+    const tIds = scope.territoryIds?.length ? scope.territoryIds : null;
+    const pIds = scope.parentIds?.length ? scope.parentIds : null;
+    const cIds = scope.countryIds?.length ? scope.countryIds : null;
+
+    if (!tIds && !pIds && !cIds) {
+      throw bad('Précisez au moins un pays, un département ou une unité pour cet appel');
+    }
+
+    const parts = [], params = [L];
+    const p = (v) => { params.push(v); return `$${params.length}`; };
+    if (tIds) parts.push(`id = any(${p(tIds)}::uuid[])`);
+    if (pIds) parts.push(`parent_id = any(${p(pIds)}::uuid[])`);
+    if (cIds) parts.push(`country_id = any(${p(cIds)}::uuid[])`);
+
+    const rows = await ctx.db.query(
+      `select id, country_id from territories where level=$1 and active and (${parts.join(' or ')})`,
+      params,
+    );
     return rows.map((r) => ({ territoryId: r.id, countryId: r.country_id }));
   };
 
@@ -85,16 +106,23 @@ export function createCalls(ctx) {
       if (!units.length) throw bad('Aucune unité ne correspond à la sélection');
       for (const u of units) if (!(await api.canLaunch(actor, input.bureauLevel, u))) throw forbidden('Vous ne pouvez pas lancer un appel pour toutes les unités sélectionnées (hors de votre périmètre ou de votre niveau)');
     } else {
-      const u = { countryId: input.scope?.countryId, territoryId: input.scope?.territoryId };
-      if (u.territoryId) u.countryId = await ctx.rbac.countryOfTerritory(u.territoryId);
-      if (!u.countryId) throw bad('Précisez le pays ou le territoire de l’appel');
-      if (!(await api.canLaunch(actor, null, u))) throw forbidden('Hors de votre périmètre');
-      units = [u];
+      if (input.scope?.allCountries) {
+        // International : appel sans rattachement géographique
+        const u = { countryId: null, territoryId: null };
+        if (!(await api.canLaunch(actor, null, u))) throw forbidden('Hors de votre périmètre');
+        units = [u];
+      } else {
+        const u = { countryId: input.scope?.countryId, territoryId: input.scope?.territoryId };
+        if (u.territoryId) u.countryId = await ctx.rbac.countryOfTerritory(u.territoryId);
+        if (!u.countryId) throw bad('Précisez le pays ou le territoire de l’appel');
+        if (!(await api.canLaunch(actor, null, u))) throw forbidden('Hors de votre périmètre');
+        units = [u];
+      }
     }
     // Poste(s) par unité
     const plans = [], skipped = [];
     for (const u of units) {
-      const country = await ctx.geo.countryById(u.countryId);
+      const country = u.countryId ? await ctx.geo.countryById(u.countryId) : { id: null, name: 'International', currency: 'XOF', iso2: 'XX', phone_prefix: '' };
       if (type === 'A') {
         const bureau = await ctx.bureaus.ensure(input.bureauLevel, u, actor);
         const full = await ctx.bureaus.get(bureau.id);

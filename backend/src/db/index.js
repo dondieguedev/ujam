@@ -239,7 +239,7 @@ function buildFinalParams(sql, params) {
         const idx = parseInt(an, 10) - 1;
         const arr = Array.isArray(params[idx]) ? params[idx] : (params[idx] != null ? [params[idx]] : []);
         for (const v of arr) finalParams.push(v);
-        return arr.length ? arr.map(() => '?').join(', ') : 'NULL';
+        return arr.length ? `IN (${arr.map(() => '?').join(', ')})` : 'IN (NULL)';
       }
       if (ncn) {
         finalParams.push(params[parseInt(ncn, 10) - 1] ?? null);
