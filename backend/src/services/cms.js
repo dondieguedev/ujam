@@ -3,10 +3,61 @@ import { bad, conflict, forbidden, notFound } from '../lib/errors.js';
 import { slugify } from '../lib/util.js';
 
 const CLEAN = {
-  allowedTags: ['h2', 'h3', 'h4', 'p', 'br', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'a', 'blockquote', 'img', 'figure', 'figcaption', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-  allowedAttributes: { a: ['href', 'title', 'target', 'rel'], img: ['src', 'alt', 'width', 'height'] },
-  allowedSchemes: ['http', 'https', 'mailto', 'tel'], allowedSchemesByTag: { img: ['http', 'https'] },
-  transformTags: { a: (tag, attribs) => ({ tagName: 'a', attribs: { ...attribs, rel: 'noopener noreferrer', ...(attribs.href?.startsWith('http') ? { target: '_blank' } : {}) } }) },
+  allowedTags: [
+    // Titres
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    // Texte
+    'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'ins', 'mark', 'small', 'sub', 'sup',
+    // Liens et médias
+    'a', 'img', 'figure', 'figcaption',
+    // Listes
+    'ul', 'ol', 'li',
+    // Structure
+    'blockquote', 'hr', 'pre', 'code',
+    // Tableaux
+    'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
+    // Mise en forme inline (TipTap color/textStyle)
+    'span',
+    // Div pour les blocs alignés
+    'div',
+  ],
+  allowedAttributes: {
+    // Liens
+    a: ['href', 'title', 'target', 'rel'],
+    // Images
+    img: ['src', 'alt', 'width', 'height', 'style'],
+    // Alignement et couleur sur toutes les balises de bloc et inline
+    '*': ['style', 'class'],
+    // Tableaux
+    td: ['colspan', 'rowspan', 'style'],
+    th: ['colspan', 'rowspan', 'style', 'scope'],
+    col: ['span', 'style'],
+  },
+  allowedStyles: {
+    // Propriétés CSS autorisées (mise en forme TipTap)
+    '*': {
+      'text-align': [/^(left|right|center|justify)$/],
+      'color': [/^#[0-9a-fA-F]{3,8}$/, /^rgb\(/, /^rgba\(/],
+      'background-color': [/^#[0-9a-fA-F]{3,8}$/, /^rgb\(/, /^rgba\(/],
+      'font-weight': [/^\d+$/, /^(bold|normal)$/],
+      'font-style': [/^(italic|normal)$/],
+      'text-decoration': [/^(underline|line-through|none)$/],
+      'width': [/^\d+(%|px|em|rem)?$/],
+      'height': [/^\d+(%|px|em|rem)?$/],
+    },
+  },
+  allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+  allowedSchemesByTag: { img: ['http', 'https'] },
+  transformTags: {
+    a: (tag, attribs) => ({
+      tagName: 'a',
+      attribs: {
+        ...attribs,
+        rel: 'noopener noreferrer',
+        ...(attribs.href?.startsWith('http') ? { target: '_blank' } : {}),
+      },
+    }),
+  },
 };
 export const clean = (html) => sanitizeHtml(html ?? '', CLEAN);
 

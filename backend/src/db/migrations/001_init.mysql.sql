@@ -1,4 +1,6 @@
--- UJAM : schéma complet adapté MySQL 8.0+
+-- UJAM : schéma complet adapté MariaDB / MySQL 8.0+
+-- Colonnes virtuelles COALESCE remplacées par colonnes normales + triggers
+-- (MariaDB ne supporte pas COALESCE dans GENERATED ALWAYS AS)
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -40,6 +42,7 @@ CREATE TABLE IF NOT EXISTS countries (
   created_at DATETIME NOT NULL DEFAULT NOW()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- territories : parent_id_nn est une colonne normale maintenue par trigger
 CREATE TABLE IF NOT EXISTS territories (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
   country_id CHAR(36) NOT NULL,
@@ -49,14 +52,26 @@ CREATE TABLE IF NOT EXISTS territories (
   code VARCHAR(20) NOT NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT NOW(),
-  -- Colonne virtuelle pour simuler l'index partiel PostgreSQL COALESCE(parent_id, UUID_ZERO)
-  parent_id_nn VARCHAR(36) GENERATED ALWAYS AS (COALESCE(parent_id, '00000000-0000-0000-0000-000000000000')) VIRTUAL,
+  parent_id_nn VARCHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   CONSTRAINT fk_ter_country FOREIGN KEY (country_id) REFERENCES countries(id),
   CONSTRAINT fk_ter_parent  FOREIGN KEY (parent_id)  REFERENCES territories(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE UNIQUE INDEX territories_code_uq ON territories (country_id, parent_id_nn, code);
 CREATE INDEX territories_parent_ix ON territories(parent_id);
+
+-- Trigger : maintenir parent_id_nn = COALESCE(parent_id, UUID_ZERO)
+CREATE TRIGGER territories_before_insert
+BEFORE INSERT ON territories FOR EACH ROW
+BEGIN
+  SET NEW.parent_id_nn = COALESCE(NEW.parent_id, '00000000-0000-0000-0000-000000000000');
+END;
+
+CREATE TRIGGER territories_before_update
+BEFORE UPDATE ON territories FOR EACH ROW
+BEGIN
+  SET NEW.parent_id_nn = COALESCE(NEW.parent_id, '00000000-0000-0000-0000-000000000000');
+END;
 
 CREATE TABLE IF NOT EXISTS users (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
@@ -92,8 +107,7 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT fk_user_territory FOREIGN KEY (territory_id) REFERENCES territories(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Index uniques partiels simulés via colonnes virtuelles ou index conditionnel
--- MySQL n'a pas d'index partiels : on utilise des index sur (email,status) et on gère l'unicité en code
+-- Index uniques sur email/phone (unicité gérée aussi en application pour les deleted)
 CREATE UNIQUE INDEX users_email_uq ON users (email);
 CREATE UNIQUE INDEX users_phone_uq ON users (phone);
 
@@ -196,7 +210,6 @@ CREATE TABLE IF NOT EXISTS audit_log (
   prev_hash VARCHAR(255),
   hash VARCHAR(255)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
--- Pas de trigger d'immutabilité MySQL (géré en application)
 
 CREATE TABLE IF NOT EXISTS files (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
@@ -210,6 +223,7 @@ CREATE TABLE IF NOT EXISTS files (
   created_at DATETIME NOT NULL DEFAULT NOW()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- bureaus : country_id_nn et territory_id_nn sont des colonnes normales maintenues par trigger
 CREATE TABLE IF NOT EXISTS bureaus (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
   level ENUM('leadership','coordination','national','departmental','communal','territorial') NOT NULL,
@@ -221,14 +235,28 @@ CREATE TABLE IF NOT EXISTS bureaus (
   term_years INT,
   max_renewals INT,
   created_at DATETIME NOT NULL DEFAULT NOW(),
-  -- Colonnes virtuelles pour l'unicité (simule COALESCE sur index)
-  country_id_nn  VARCHAR(36) GENERATED ALWAYS AS (COALESCE(country_id,   '00000000-0000-0000-0000-000000000000')) VIRTUAL,
-  territory_id_nn VARCHAR(36) GENERATED ALWAYS AS (COALESCE(territory_id, '00000000-0000-0000-0000-000000000000')) VIRTUAL,
+  country_id_nn   VARCHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
+  territory_id_nn VARCHAR(36) NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
   CONSTRAINT fk_bur_country   FOREIGN KEY (country_id)   REFERENCES countries(id),
   CONSTRAINT fk_bur_territory FOREIGN KEY (territory_id) REFERENCES territories(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE UNIQUE INDEX bureaus_unit_uq ON bureaus (level, country_id_nn, territory_id_nn);
+
+-- Triggers : maintenir country_id_nn et territory_id_nn
+CREATE TRIGGER bureaus_before_insert
+BEFORE INSERT ON bureaus FOR EACH ROW
+BEGIN
+  SET NEW.country_id_nn   = COALESCE(NEW.country_id,   '00000000-0000-0000-0000-000000000000');
+  SET NEW.territory_id_nn = COALESCE(NEW.territory_id, '00000000-0000-0000-0000-000000000000');
+END;
+
+CREATE TRIGGER bureaus_before_update
+BEFORE UPDATE ON bureaus FOR EACH ROW
+BEGIN
+  SET NEW.country_id_nn   = COALESCE(NEW.country_id,   '00000000-0000-0000-0000-000000000000');
+  SET NEW.territory_id_nn = COALESCE(NEW.territory_id, '00000000-0000-0000-0000-000000000000');
+END;
 
 CREATE TABLE IF NOT EXISTS positions (
   id CHAR(36) PRIMARY KEY DEFAULT (UUID()),

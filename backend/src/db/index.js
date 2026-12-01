@@ -314,6 +314,39 @@ const BOOL_COLS = new Set([
   'required', 'revoked_at',
 ]);
 
+/**
+ * Découpe un script SQL multi-statements en statements individuels.
+ * Gère correctement les blocs BEGIN...END des triggers MariaDB/MySQL
+ * en ne splittant pas sur les ';' à l'intérieur d'un bloc BEGIN/END.
+ */
+function splitSqlStatements(sql) {
+  const statements = [];
+  let current = '';
+  let depth = 0; // profondeur BEGIN...END
+
+  // Parcours ligne par ligne
+  const lines = sql.split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim().toUpperCase();
+    // Détecter BEGIN (sans FOR qui est FOR EACH ROW) ou END;
+    if (/^BEGIN\s*$/.test(trimmed) || trimmed === 'BEGIN') {
+      depth++;
+    } else if (/^END\s*;?\s*$/.test(trimmed)) {
+      depth--;
+    }
+    current += line + '\n';
+    if (depth === 0 && current.trim().endsWith(';')) {
+      const st = current.trim().replace(/;$/, '').trim();
+      if (st) statements.push(st);
+      current = '';
+    }
+  }
+  // Résidu éventuel
+  const st = current.trim().replace(/;$/, '').trim();
+  if (st) statements.push(st);
+  return statements.filter(Boolean);
+}
+
 /* ─────────────────────────────────────────────────────────────
    Adaptateur MySQL
 ───────────────────────────────────────────────────────────── */
@@ -543,8 +576,8 @@ async function createMysqlImpl(cfg) {
     async exec(sql) {
       const c = await pool.getConnection();
       try {
-        // Exécuter statement par statement (migrations multi-instructions)
-        const statements = sql.split(';').map((s) => s.trim()).filter(Boolean);
+        // Découper les statements en tenant compte des blocs BEGIN...END (triggers)
+        const statements = splitSqlStatements(sql);
         for (const st of statements) {
           if (st) await c.query(st);   // c.query (non préparé) pour DDL
         }
