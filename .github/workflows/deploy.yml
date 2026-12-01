@@ -28,10 +28,12 @@ jobs:
         run: npm ci --omit=dev
 
       # ── 4. Configurer la clé SSH ───────────────────────────────────────────
+      # Le secret SSH_PRIVATE_KEY est stocké en base64 (base64 -w 0 ~/.ssh/ujam_deploy)
+      # pour éviter les problèmes de sauts de ligne lors du copier-coller GitHub.
       - name: Setup SSH key
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" | base64 -d > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H ssh-api-ujam.alwaysdata.net >> ~/.ssh/known_hosts
 
