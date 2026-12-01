@@ -39,8 +39,8 @@ const PAGES = [
 
 <h2>Notre mission</h2>
 <p>
-  Rassembler, mobiliser et accompagner la jeunesse africaine et malgache —
-  du village au continent — pour qu'elle soit actrice du développement durable,
+  Rassembler, mobiliser et accompagner la jeunesse africaine et malgache -
+  du village au continent - pour qu'elle soit actrice du développement durable,
   de la bonne gouvernance et de l'épanouissement de l'Afrique.
 </p>
 

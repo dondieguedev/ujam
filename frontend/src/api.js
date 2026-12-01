@@ -57,7 +57,7 @@ export const api = {
 };
 
 /** Transforme un chemin d'upload relatif (/uploads-public/...) en URL absolue.
- *  En dev, le proxy Vite gère la redirection — on retourne le chemin tel quel.
+ *  En dev, le proxy Vite gère la redirection - on retourne le chemin tel quel.
  *  En prod, on préfixe avec l'URL du backend. */
 export const fileUrl = (path) => {
   if (!path) return null;
