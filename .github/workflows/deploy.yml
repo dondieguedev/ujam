@@ -49,7 +49,7 @@ jobs:
             --exclude='.gitignore' \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             backend/ \
-            api-ujam@ssh-api-ujam.alwaysdata.net:/home/api-ujam/www/backend/
+            api-ujam@ssh-api-ujam.alwaysdata.net:/home/api-ujam/www/ujam/backend/
 
       # ── 6. Redémarrer le site via l'API alwaysdata ─────────────────────────
       - name: Restart Node.js site via alwaysdata API
