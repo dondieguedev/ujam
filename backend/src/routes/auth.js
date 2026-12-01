@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { wrap, parse } from '../lib/util.js';
 import { bad, unauthorized } from '../lib/errors.js';
 
-const cookieOpts = (ctx, days) => ({ httpOnly: true, sameSite: 'lax', secure: ctx.cfg.prod, maxAge: days * 86400000, path: '/' });
+// En production, le frontend (Vercel) et le backend (alwaysdata) sont sur des domaines différents.
+// SameSite=None + Secure est obligatoire pour que le cookie soit envoyé en contexte cross-site.
+const cookieOpts = (ctx, days) => ({ httpOnly: true, sameSite: ctx.cfg.prod ? 'none' : 'lax', secure: ctx.cfg.prod, maxAge: days * 86400000, path: '/' });
 
 export function authRoutes(ctx, r) {
   const setSession = async (res, token) => { const c = await ctx.settings.get('auth'); res.cookie('ujam_session', token, cookieOpts(ctx, c.session_days)); };
