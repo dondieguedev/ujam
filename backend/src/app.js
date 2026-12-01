@@ -89,6 +89,7 @@ export function createApp(ctx, extraRoutes = []) {
       },
     },
     crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   }));
 
   // le corps brut est nécessaire pour la signature des webhooks
