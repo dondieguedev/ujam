@@ -3,7 +3,7 @@ import { api, fileUrl } from '../../api.js';
 import { Alert, Async, Badge, Btn, Card, Check, Input, Modal, Select, Table, useAsync, useToast } from '../../ui.jsx';
 import { uploadImage } from '../../admin.jsx';
 
-export default function Heroes() {
+export default function HeroesAdmin() {
   const toast = useToast();
   const st = useAsync(() => api.get('/admin/heroes'), []);
   const countries = useAsync(() => api.get('/admin/countries'), []);
