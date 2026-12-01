@@ -34,7 +34,7 @@ export default function Home() {
   const news = useAsync(() => api.get('/public/articles?scope=all&limit=6'), []);
   const calls = useAsync(() => api.get('/public/calls'), []);
   return <>
-    <Hero fallbackTitle="Unis pour la jeunesse d'Afrique et de Madagascar" fallbackSub="Rejoignez l'Union des Jeunes d'Afrique et Madagascar : un même élan, du village au continent." />
+    <Hero fallbackTitle="Unis pour la Jeunesse d'Afrique et de Madagascar" fallbackSub="Rejoignez l'Union des Jeunes d'Afrique et Madagascar : un même élan, du village au continent." />
     {site?.stats && <section className="section alt"><div className="container stats">
       <Reveal className="stat"><b>{site.stats.members.toLocaleString('fr-FR')}</b><span>membres actifs</span></Reveal>
       <Reveal className="stat"><b>{site.stats.countries}</b><span>pays ouverts</span></Reveal>
