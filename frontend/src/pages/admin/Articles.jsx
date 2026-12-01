@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, qs } from '../../api.js';
+import { api, fileUrl, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Btn, Card, Check, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { RichText, uploadImage } from '../../admin.jsx';
@@ -34,11 +34,11 @@ function Editor({ a, countries, onClose }) {
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  return <Modal title={a.id ? 'Modifier l’article' : 'Nouvel article'} onClose={onClose}><div style={{ width: '100%' }}>{err && <Alert kind="err">{err}</Alert>}
+  return <Modal title={a.id ? "Modifier l'article" : 'Nouvel article'} onClose={onClose}><div style={{ width: '100%' }}>{err && <Alert kind="err">{err}</Alert>}
     <Input label="Titre" value={f.title} onChange={set('title')} /><Select label="Rubrique" value={f.category} onChange={set('category')} options={CATS.map(([value, label]) => ({ value, label }))} />
-    {!a.id && <Select label="Portée" value={f.country_id} onChange={set('country_id')} placeholder="International (toute l’UJAM)" options={countries.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))} />}
+    {!a.id && <Select label="Portée" value={f.country_id} onChange={set('country_id')} placeholder="International (toute l'UJAM)" options={countries.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))} />}
     <Input label="Résumé (affiché dans les cartes)" value={f.excerpt ?? ''} onChange={set('excerpt')} maxLength={400} />
-    <div className="field"><label htmlFor="img">Image de couverture</label>{f.image_url && <img src={f.image_url} alt="" style={{ maxHeight: 120, display: 'block', marginBottom: 8 }} />}<input id="img" type="file" accept=".jpg,.jpeg,.png,.webp" onChange={async (e) => { const file = e.target.files[0]; if (file) { try { setF({ ...f, image_url: await uploadImage(file) }); } catch (x) { setErr(x.message); } } }} /></div>
+    <div className="field"><label htmlFor="img">Image de couverture</label>{f.image_url && <img src={fileUrl(f.image_url)} alt="" style={{ maxHeight: 120, display: 'block', marginBottom: 8 }} />}<input id="img" type="file" accept=".jpg,.jpeg,.png,.webp" onChange={async (e) => { const file = e.target.files[0]; if (file) { try { setF({ ...f, image_url: await uploadImage(file) }); } catch (x) { setErr(x.message); } } }} /></div>
     <div className="label">Contenu</div><RichText value={f.body} onChange={(body) => setF({ ...f, body })} onImage={async (file) => { try { return await uploadImage(file); } catch (x) { setErr(x.message); } }} />
     <div className="row mt"><Btn busy={busy} onClick={() => save(false)} disabled={f.title.length < 3}>Enregistrer</Btn>{can('content.publish') && <Btn kind="strong" busy={busy} onClick={() => save(true)} disabled={f.title.length < 3}>Enregistrer et publier</Btn>}<Btn kind="secondary" onClick={onClose}>Fermer</Btn></div></div></Modal>;
 }
