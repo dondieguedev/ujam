@@ -29,6 +29,12 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: false,
       chunkSizeWarningLimit: 700,
+      // Force un nouveau hash à chaque build
+      rollupOptions: {
+        output: {
+          entryFileNames: `assets/[name]-[hash]-${Date.now()}.js`,
+        },
+      },
     },
   };
 });
