@@ -3,8 +3,6 @@ name: Deploy Backend → alwaysdata
 on:
   push:
     branches: [main]
-    paths:
-      - "backend/**"
 
 jobs:
   deploy:
