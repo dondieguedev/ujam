@@ -1,0 +1,66 @@
+name: Deploy Backend → alwaysdata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+
+jobs:
+  deploy:
+    name: Build & deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Setup Node (même version minimale qu'en production) ─────────────
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      # ── 3. Installer les dépendances (sur le runner, pas le serveur) ───────
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci --omit=dev
+
+      # ── 4. Configurer la clé SSH ───────────────────────────────────────────
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ssh-api-ujam.alwaysdata.net >> ~/.ssh/known_hosts
+
+      # ── 5. Synchroniser les fichiers vers le serveur ───────────────────────
+      #    On exclut : .env (géré manuellement sur le serveur), data/uploads,
+      #    les fichiers de test et les sources de dev.
+      - name: Sync files via rsync
+        run: |
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='data/' \
+            --exclude='test/' \
+            --exclude='.gitignore' \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            backend/ \
+            api-ujam@ssh-api-ujam.alwaysdata.net:/home/api-ujam/www/backend/
+
+      # ── 6. Redémarrer le site via l'API alwaysdata ─────────────────────────
+      - name: Restart Node.js site via alwaysdata API
+        run: |
+          curl -sf -X POST \
+            -u "${{ secrets.ALWAYSDATA_API_KEY }} account=${{ secrets.ALWAYSDATA_ACCOUNT }}:" \
+            "https://api.alwaysdata.com/v1/site/${{ secrets.ALWAYSDATA_SITE_ID }}/restart/"
+
+      # ── 7. Résumé ──────────────────────────────────────────────────────────
+      - name: Deployment summary
+        run: |
+          echo "✅ Backend déployé sur https://api-ujam.alwaysdata.net"
+          echo "   Commit : ${{ github.sha }}"
+          echo "   Par    : ${{ github.actor }}"
