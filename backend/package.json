@@ -8,7 +8,8 @@
     "dev": "node --watch src/index.js",
     "test": "node --test --test-concurrency=1 'test/*.test.js'",
     "seed:demo": "node src/seed-demo.js",
-    "seed:pages": "node src/seed-pages.js"
+    "seed:pages": "node src/seed-pages.js",
+    "seed:labels": "node src/seed-level-labels.js"
   },
   "keywords": [],
   "author": "",
