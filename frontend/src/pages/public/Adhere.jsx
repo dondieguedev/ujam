@@ -8,7 +8,7 @@ import { TerritoryPicker, SITUATIONS, useLocalDraft, useCountry, PhoneInput } fr
 import { PayPanel } from '../../pay.jsx';
 
 const STEPS = ['Territoire', 'Identité', 'Contact', 'Certification', 'Vérification', 'Paiement'];
-const EMPTY = { terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', nationality: '', email: '', phone: '', profession: '', situation: '', consent: false, statutes: false, step: 0 };
+const EMPTY = { terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', birthPlace: '', nationality: '', email: '', phone: '', profession: '', situation: '', consent: false, statutes: false, step: 0 };
 
 export default function Adhere() {
   const { l } = useLang();
@@ -33,7 +33,7 @@ export default function Adhere() {
     const m = valid.map((v) => v()).find(Boolean); if (m) return setErr(m);
     setBusy(true); setErr('');
     try {
-      const r = await api.post('/adhesions', { firstName: f.firstName, lastName: f.lastName, sex: f.sex, birthDate: f.birthDate, nationality: f.nationality || undefined, email: f.email, phone: f.phone, profession: f.profession || undefined, situation: f.situation || undefined, territoryId: f.terr.arr, consent: true });
+      const r = await api.post('/adhesions', { firstName: f.firstName, lastName: f.lastName, sex: f.sex, birthDate: f.birthDate, birthPlace: f.birthPlace || undefined, nationality: f.nationality || undefined, email: f.email, phone: f.phone, profession: f.profession || undefined, situation: f.situation || undefined, territoryId: f.terr.arr, consent: true });
       setDone(r); setEmailVerified(false); setCodeEmail(''); setCodePhone(''); go(4);
     } catch (e) { setErr(e.message); if (e.code === 'ACCOUNT_EXISTS') setDone({ exists: true }); }
     setBusy(false);
@@ -71,7 +71,9 @@ export default function Adhere() {
     {f.step === 1 && <div className="card"><h2 style={{ fontSize: 30 }}>Vos informations</h2>
       <Input label="Nom" value={f.lastName} onChange={set('lastName')} autoComplete="family-name" /><Input label="Prénoms" value={f.firstName} onChange={set('firstName')} autoComplete="given-name" />
       <Select label="Sexe" value={f.sex} onChange={set('sex')} placeholder="Choisissez" options={[{ value: 'F', label: 'Féminin' }, { value: 'M', label: 'Masculin' }]} />
-      <Input label="Date de naissance" type="date" value={f.birthDate} onChange={set('birthDate')} autoComplete="bday" /><Input label="Nationalité" value={f.nationality} onChange={set('nationality')} />
+      <Input label="Date de naissance" type="date" value={f.birthDate} onChange={set('birthDate')} autoComplete="bday" />
+      <Input label="Lieu de naissance" value={f.birthPlace} onChange={set('birthPlace')} placeholder="Ville, Pays" />
+      <Input label="Nationalité" value={f.nationality} onChange={set('nationality')} />
       <div className="row"><Btn kind="secondary" onClick={() => go(0)}>Retour</Btn><Btn onClick={next}>Continuer</Btn></div></div>}
 
     {f.step === 2 && <div className="card"><h2 style={{ fontSize: 30 }}>Vos coordonnées</h2>
@@ -81,7 +83,7 @@ export default function Adhere() {
       <div className="row"><Btn kind="secondary" onClick={() => go(1)}>Retour</Btn><Btn onClick={next}>Continuer</Btn></div></div>}
 
     {f.step === 3 && <div className="card"><h2 style={{ fontSize: 30 }}>Certification</h2>
-      <dl className="kv"><dt>Nom</dt><dd>{f.firstName} {f.lastName}</dd><dt>Naissance</dt><dd>{f.birthDate}</dd><dt>E-mail</dt><dd>{f.email}</dd>{f.phone && <><dt>Téléphone</dt><dd>{f.phone}</dd></>}{country && <><dt>Pays</dt><dd>{country.name}</dd><dt>Droits</dt><dd>{country.fee ? <Money amount={country.fee.amount} currency={country.fee.currency} /> : '-'}</dd></>}</dl>
+      <dl className="kv"><dt>Nom</dt><dd>{f.firstName} {f.lastName}</dd><dt>Naissance</dt><dd>{f.birthDate}{f.birthPlace ? ` · ${f.birthPlace}` : ''}</dd><dt>E-mail</dt><dd>{f.email}</dd>{f.phone && <><dt>Téléphone</dt><dd>{f.phone}</dd></>}{country && <><dt>Pays</dt><dd>{country.name}</dd><dt>Droits</dt><dd>{country.fee ? <Money amount={country.fee.amount} currency={country.fee.currency} /> : '-'}</dd></>}</dl>
       <Check checked={f.consent} onChange={set('consent')} label="Je certifie l’exactitude des informations fournies et j’accepte le traitement de mes données personnelles." />
       <Check checked={f.statutes} onChange={set('statutes')} label={<>J’accepte les <Link to="/p/statuts" target="_blank">statuts</Link> et les <Link to="/p/conditions" target="_blank">conditions d’utilisation</Link> de l’UJAM.</>} />
       <div className="row"><Btn kind="secondary" onClick={() => go(2)}>Retour</Btn><Btn busy={busy} onClick={submit}>Valider mon adhésion</Btn></div></div>}

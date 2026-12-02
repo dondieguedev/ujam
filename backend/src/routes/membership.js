@@ -16,6 +16,7 @@ export function membershipRoutes(ctx, r) {
     await ctx.auth.rl(`adh:ip:${req.ip}`, 10, 3600);
     const b = parse(z.object({
       firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), sex: z.enum(['F', 'M', 'X']), birthDate: dateS,
+      birthPlace: z.string().trim().max(200).optional(),
       nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6).max(30),
       profession: z.string().trim().max(120).optional(), situation: z.string().trim().max(60).optional(), idDocNumber: z.string().trim().max(60).optional(),
       territoryId: uuidS, consent: z.literal(true),

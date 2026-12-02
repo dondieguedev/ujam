@@ -23,9 +23,9 @@ export function createMembers(ctx) {
         if ((age.min != null && a < age.min) || (age.max != null && a > age.max)) throw bad(`L’âge doit être compris entre ${age.min ?? 0} et ${age.max ?? '∞'} ans`, 'AGE_RANGE');
       }
       return q.one(
-        `insert into users(email, phone, first_name, last_name, sex, birth_date, nationality, profession, situation, id_doc_number, country_id, territory_id, member_number, status, created_via, consent_at, lang)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'fr') returning *`,
-        [d.email ?? null, d.phone ?? null, d.firstName, d.lastName, d.sex ?? null, d.birthDate ?? null, d.nationality ?? null, d.profession ?? null, d.situation ?? null, d.idDocNumber ?? null,
+        `insert into users(email, phone, first_name, last_name, sex, birth_date, birth_place, nationality, profession, situation, id_doc_number, country_id, territory_id, member_number, status, created_via, consent_at, lang)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'fr') returning *`,
+        [d.email ?? null, d.phone ?? null, d.firstName, d.lastName, d.sex ?? null, d.birthDate ?? null, d.birthPlace ?? null, d.nationality ?? null, d.profession ?? null, d.situation ?? null, d.idDocNumber ?? null,
           ter.country_id, ter.id, number, d.status ?? 'prospect', d.createdVia ?? 'adhesion', d.consent ? new Date() : null]);
     },
     async byId(id) { const u = await ctx.db.one('select * from users where id=$1', [id]); if (!u) throw notFound('Membre introuvable'); return u; },
