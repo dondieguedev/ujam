@@ -108,6 +108,7 @@ export function membershipRoutes(ctx, r) {
       lastName:    u.last_name ?? '',
       sex:         u.sex,
       birthDate:   u.birth_date,
+      birthPlace:  u.birth_place ?? null,
       nationality: u.nationality,
       memberId:    u.member_number,
       cardNumber,
