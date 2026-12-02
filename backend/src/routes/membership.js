@@ -111,6 +111,9 @@ export function membershipRoutes(ctx, r) {
       [u.id]
     );
 
+    // Langue de la carte (depuis ?lang=fr|en, défaut fr)
+    const lang = req.query.lang === 'en' ? 'en' : 'fr';
+
     pdf(res, await memberCardPdf({
       firstName:   u.first_name ?? '',
       lastName:    u.last_name ?? '',
@@ -126,8 +129,10 @@ export function membershipRoutes(ctx, r) {
       territory,
       since:       u.activated_at,
       status:      u.status,
+      lang:        u.lang ?? 'fr',
       verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
       photo:       photoBuffer,
+      lang,
       mandates,
       frontendUrl: ctx.cfg.frontendUrl,
     }), `carte-${u.member_number}.pdf`);

@@ -3,17 +3,16 @@ import nodemailer from 'nodemailer';
 /* ---------- Adaptateurs d'envoi ---------- */
 export function createMailer(cfg) {
   if (!cfg.smtp.host) {
-    return { kind: 'console', async send(m) { console.log(`[MAIL → console] ${m.to} | ${m.subject}\n${m.text}\n`); return { id: 'console' }; } };
+    return { kind: 'console', async send(m) { console.log(`[MAIL -> console] ${m.to} | ${m.subject}\n${m.text}\n`); return { id: 'console' }; } };
   }
-  const t = nodemailer.createTransport({ host: cfg.smtp.host, port: cfg.smtp.port, secure: cfg.smtp.port === 465, auth: { user: cfg.smtp.user, pass: cfg.smtp.pass } });
-  return { kind: 'smtp', async send(m) { const r = await t.sendMail({ from: cfg.smtp.from, to: m.to, subject: m.subject, text: m.text, html: m.html }); return { id: r.messageId }; } };
+  const tr = nodemailer.createTransport({ host: cfg.smtp.host, port: cfg.smtp.port, secure: cfg.smtp.port === 465, auth: { user: cfg.smtp.user, pass: cfg.smtp.pass } });
+  return { kind: 'smtp', async send(m) { const r = await tr.sendMail({ from: cfg.smtp.from, to: m.to, subject: m.subject, text: m.text, html: m.html }); return { id: r.messageId }; } };
 }
 
-/** Convessa : POST /api/v1/send (X-Api-Key), statut via GET /api/v1/send/status/{id}. */
 export function createConvessa(cfg) {
   const { url, key } = cfg.convessa;
   if (!url || !key) {
-    return { kind: 'console', async send(to, message) { console.log(`[WHATSAPP → console] ${to}\n${message}\n`); return { messageId: 'console' }; }, async status() { return 'sent'; }, async health() { return { ok: false, reason: 'non configuré' }; } };
+    return { kind: 'console', async send(to, message) { console.log(`[WHATSAPP -> console] ${to}\n${message}\n`); return { messageId: 'console' }; }, async status() { return 'sent'; }, async health() { return { ok: false, reason: 'non configure' }; } };
   }
   const call = async (method, path, body) => {
     const res = await fetch(url + path, { method, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
@@ -29,46 +28,84 @@ export function createConvessa(cfg) {
   };
 }
 
-/* ---------- Modèles de messages (français) ---------- */
-const sig = '\n\nUnion des Jeunes d’Afrique et Madagascar (UJAM)';
-const T = {
-  otp: (d) => ({ subject: `Votre code UJAM : ${d.code}`, text: `Votre code de vérification UJAM est ${d.code}. Il est valable ${Math.round(d.ttl / 60)} minutes. Ne le communiquez à personne.` + sig, critical: true }),
-  payment_link: (d) => ({ subject: 'Votre lien de paiement UJAM', text: `Bonjour ${d.name ?? ''},\nVotre adhésion à l’UJAM est en attente de paiement (${d.amount} ${d.currency}).\nPayez en toute sécurité via ce lien personnel : ${d.link}\nLe code de vérification vous est envoyé dans un message séparé. Ce lien expire le ${d.expires}.` + sig, critical: true }),
-  payment_code: (d) => ({ subject: 'Code de vérification de paiement', text: `Votre code de vérification pour le lien de paiement UJAM : ${d.code}. Ne le communiquez à personne.` + sig, critical: true }),
-  payment_reminder: (d) => ({ subject: 'Rappel : votre adhésion UJAM est en attente', text: `Rappel : bonjour ${d.name ?? ''},\nvotre paiement de ${d.amount} ${d.currency} n’a pas encore été reçu. Lien sécurisé : ${d.link}\nCode de vérification envoyé séparément.` + sig }),
-  payment_paid: (d) => ({ subject: `Reçu de paiement ${d.receipt}`, text: `Votre paiement de ${d.amount} ${d.currency} est confirmé (reçu ${d.receipt}).${d.member_number ? `\nVotre numéro de membre UJAM : ${d.member_number}.` : ''}\nConsultez votre espace : ${d.url}` + sig }),
-  payment_failed: (d) => ({ subject: 'Paiement non abouti', text: `Votre paiement de ${d.amount} ${d.currency} n’a pas abouti. Vous pouvez réessayer depuis votre espace : ${d.url}` + sig }),
-  proof_rejected: (d) => ({ subject: 'Preuve de paiement refusée', text: `Votre preuve de paiement a été refusée. Motif : ${d.note ?? 'non précisé'}. Vous pouvez en déposer une nouvelle.` + sig }),
-  welcome: (d) => ({ subject: 'Bienvenue à l’UJAM', text: `Bienvenue ${d.name ?? ''} ! Votre compte de membre est actif. Votre numéro UJAM : ${d.member_number}.` + sig }),
-  account_status: (d) => ({ subject: 'Mise à jour de votre compte UJAM', text: `Le statut de votre compte UJAM a changé : ${d.status}.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + sig }),
-  role_assigned: (d) => ({ subject: 'Nouvelle responsabilité à l’UJAM', text: `Vous avez été désigné(e) : ${d.role}${d.scope ? ' (' + d.scope + ')' : ''}. Connectez-vous pour accéder à votre espace d’administration : ${d.url}` + sig }),
-  role_revoked: (d) => ({ subject: 'Fin de responsabilité à l’UJAM', text: `Votre responsabilité « ${d.role} » a pris fin.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + sig }),
-  mandate_appointed: (d) => ({ subject: 'Nomination dans un bureau UJAM', text: `Vous êtes nommé(e) ${d.position} du ${d.bureau}, du ${d.start} au ${d.end} (mandat n° ${d.term}).` + sig }),
-  mandate_expiring: (d) => ({ subject: `Fin de mandat dans ${d.days} jours`, text: `Le mandat de ${d.person} (${d.position}, ${d.bureau}) prend fin le ${d.end}, dans ${d.days} jours.` + sig }),
-  call_published: (d) => ({ subject: `Appel à candidature : ${d.title}`, text: `Un appel à candidature est ouvert : ${d.title}. Clôture le ${d.closes}. Détails : ${d.url}` + sig }),
-  candidacy_received: (d) => ({ subject: 'Candidature enregistrée', text: `Votre candidature à « ${d.title} » (${d.post}) est enregistrée. Suivez son avancement : ${d.url}` + sig }),
-  candidacy_awaiting_payment: (d) => ({ subject: 'Candidature : paiement requis', text: `Pour valider votre candidature à « ${d.title} », réglez ${d.amount} ${d.currency} : ${d.url}` + sig }),
-  candidacy_review: (d) => ({ subject: 'Candidature en cours d’étude', text: `Votre dossier pour « ${d.title} » est complet et sera étudié par la commission.` + sig }),
-  candidacy_assigned: (d) => ({ subject: 'Félicitations : poste attribué', text: `Votre candidature à « ${d.title} » est retenue : vous êtes ${d.post}. Votre compte est actif (numéro ${d.member_number}).` + sig }),
-  candidacy_rejected: (d) => ({ subject: 'Décision sur votre candidature', text: `Votre candidature à « ${d.title} » n’a pas été retenue.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + sig }),
-  candidacy_waitlist: (d) => ({ subject: 'Candidature en liste d’attente', text: `Votre candidature à « ${d.title} » est placée en liste d’attente (rang ${d.rank}).` + sig }),
-  candidacy_closed_post: (d) => ({ subject: 'Poste déjà pourvu', text: `Le poste « ${d.post} » de l’appel « ${d.title} » vient d’être pourvu.${d.member ? ' Vous restez membre actif de l’UJAM.' : ''}` + sig }),
-  candidacy_accepted_b: (d) => ({ subject: 'Candidature acceptée : confirmation requise', text: `Votre dossier pour « ${d.title} » est accepté. Confirmez avant le ${d.deadline} : ${d.url}` + sig }),
-  candidacy_expired: (d) => ({ subject: 'Délai de confirmation dépassé', text: `Le délai pour confirmer votre acceptation à « ${d.title} » est dépassé ; elle devient caduque.` + sig }),
-  candidacy_ineligible: (d) => ({ subject: 'Candidature non recevable', text: `Votre candidature à « ${d.title} » ne peut aboutir : ${d.reason}.` + sig }),
-  committee_assigned: (d) => ({ subject: 'Commission d’étude', text: `Vous êtes membre de la commission d’étude de l’appel « ${d.title} ». Accès : ${d.url}` + sig }),
-  contact_received: (d) => ({ subject: `Message de contact : ${d.subject ?? ''}`, text: `${d.name} (${d.email}) : ${d.message}` }),
-  stepup: (d) => ({ subject: `Vérification renforcée : ${d.code}`, text: `Code de vérification renforcée UJAM : ${d.code}. Valable ${Math.round(d.ttl / 60)} minutes.` + sig, critical: true }),
+/* ---------- Modeles de messages bilingues (fr / en) ---------- */
+
+const SIG = {
+  fr: '\n\nUnion des Jeunes d\'Afrique et Madagascar (UJAM)',
+  en: '\n\nUnion of African and Malagasy Youth (UJAM)',
 };
 
-const render = async (ctx, template, data) => {
-  const base = T[template]?.(data);
-  if (!base) throw new Error(`Modèle inconnu : ${template}`);
+const TEMPLATES = {
+  fr: {
+    otp:                      (d) => ({ subject: `Votre code UJAM : ${d.code}`, text: `Votre code de verification UJAM est ${d.code}. Il est valable ${Math.round(d.ttl / 60)} minutes. Ne le communiquez a personne.` + SIG.fr, critical: true }),
+    payment_link:             (d) => ({ subject: 'Votre lien de paiement UJAM', text: `Bonjour ${d.name ?? ''},\nVotre adhesion a l\'UJAM est en attente de paiement (${d.amount} ${d.currency}).\nPayez via ce lien : ${d.link}\nCode de verification envoye separement. Lien expire le ${d.expires}.` + SIG.fr, critical: true }),
+    payment_code:             (d) => ({ subject: 'Code de verification de paiement', text: `Code de verification pour votre paiement UJAM : ${d.code}. Ne le communiquez a personne.` + SIG.fr, critical: true }),
+    payment_reminder:         (d) => ({ subject: 'Rappel : votre adhesion UJAM est en attente', text: `Bonjour ${d.name ?? ''},\nVotre paiement de ${d.amount} ${d.currency} n\'a pas encore ete recu. Lien : ${d.link}` + SIG.fr }),
+    payment_paid:             (d) => ({ subject: `Recu de paiement ${d.receipt}`, text: `Votre paiement de ${d.amount} ${d.currency} est confirme (recu ${d.receipt}).${d.member_number ? `\nNumero de membre UJAM : ${d.member_number}.` : ''}\nConsultez votre espace : ${d.url}` + SIG.fr }),
+    payment_failed:           (d) => ({ subject: 'Paiement non abouti', text: `Votre paiement de ${d.amount} ${d.currency} n\'a pas abouti. Reessayez depuis votre espace : ${d.url}` + SIG.fr }),
+    proof_rejected:           (d) => ({ subject: 'Preuve de paiement refusee', text: `Votre preuve de paiement a ete refusee. Motif : ${d.note ?? 'non precise'}. Vous pouvez en deposer une nouvelle.` + SIG.fr }),
+    welcome:                  (d) => ({ subject: 'Bienvenue a l\'UJAM', text: `Bienvenue ${d.name ?? ''} ! Votre compte est actif. Numero UJAM : ${d.member_number}.` + SIG.fr }),
+    account_status:           (d) => ({ subject: 'Mise a jour de votre compte UJAM', text: `Le statut de votre compte UJAM a change : ${d.status}.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + SIG.fr }),
+    role_assigned:            (d) => ({ subject: 'Nouvelle responsabilite a l\'UJAM', text: `Vous avez ete designe(e) : ${d.role}${d.scope ? ' (' + d.scope + ')' : ''}. Connectez-vous : ${d.url}` + SIG.fr }),
+    role_revoked:             (d) => ({ subject: 'Fin de responsabilite a l\'UJAM', text: `Votre responsabilite "${d.role}" a pris fin.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + SIG.fr }),
+    mandate_appointed:        (d) => ({ subject: 'Nomination dans un bureau UJAM', text: `Vous etes nomme(e) ${d.position} du ${d.bureau}, du ${d.start} au ${d.end} (mandat n ${d.term}).` + SIG.fr }),
+    mandate_expiring:         (d) => ({ subject: `Fin de mandat dans ${d.days} jours`, text: `Le mandat de ${d.person} (${d.position}, ${d.bureau}) prend fin le ${d.end}, dans ${d.days} jours.` + SIG.fr }),
+    call_published:           (d) => ({ subject: `Appel a candidature : ${d.title}`, text: `Un appel est ouvert : ${d.title}. Cloture le ${d.closes}. Details : ${d.url}` + SIG.fr }),
+    candidacy_received:       (d) => ({ subject: 'Candidature enregistree', text: `Votre candidature a "${d.title}" (${d.post}) est enregistree. Suivi : ${d.url}` + SIG.fr }),
+    candidacy_awaiting_payment:(d) => ({ subject: 'Candidature : paiement requis', text: `Pour valider votre candidature a "${d.title}", reglez ${d.amount} ${d.currency} : ${d.url}` + SIG.fr }),
+    candidacy_review:         (d) => ({ subject: 'Candidature en cours d\'etude', text: `Votre dossier pour "${d.title}" est complet et sera etudie par la commission.` + SIG.fr }),
+    candidacy_assigned:       (d) => ({ subject: 'Poste attribue', text: `Votre candidature a "${d.title}" est retenue : vous etes ${d.post}. Compte actif (numero ${d.member_number}).` + SIG.fr }),
+    candidacy_rejected:       (d) => ({ subject: 'Decision sur votre candidature', text: `Votre candidature a "${d.title}" n\'a pas ete retenue.${d.reason ? ' Motif : ' + d.reason + '.' : ''}` + SIG.fr }),
+    candidacy_waitlist:       (d) => ({ subject: 'Candidature en liste d\'attente', text: `Votre candidature a "${d.title}" est en liste d\'attente (rang ${d.rank}).` + SIG.fr }),
+    candidacy_closed_post:    (d) => ({ subject: 'Poste deja pourvu', text: `Le poste "${d.post}" de l\'appel "${d.title}" vient d\'etre pourvu.` + SIG.fr }),
+    candidacy_accepted_b:     (d) => ({ subject: 'Candidature acceptee : confirmation requise', text: `Votre dossier pour "${d.title}" est accepte. Confirmez avant le ${d.deadline} : ${d.url}` + SIG.fr }),
+    candidacy_expired:        (d) => ({ subject: 'Delai de confirmation depasse', text: `Le delai pour confirmer votre acceptation a "${d.title}" est depasse.` + SIG.fr }),
+    candidacy_ineligible:     (d) => ({ subject: 'Candidature non recevable', text: `Votre candidature a "${d.title}" ne peut aboutir : ${d.reason}.` + SIG.fr }),
+    committee_assigned:       (d) => ({ subject: 'Commission d\'etude', text: `Vous etes membre de la commission de l\'appel "${d.title}". Acces : ${d.url}` + SIG.fr }),
+    contact_received:         (d) => ({ subject: `Message de contact : ${d.subject ?? ''}`, text: `${d.name} (${d.email}) : ${d.message}` }),
+    stepup:                   (d) => ({ subject: `Verification renforcee : ${d.code}`, text: `Code de verification renforcee UJAM : ${d.code}. Valable ${Math.round(d.ttl / 60)} minutes.` + SIG.fr, critical: true }),
+  },
+  en: {
+    otp:                      (d) => ({ subject: `Your UJAM code: ${d.code}`, text: `Your UJAM verification code is ${d.code}. Valid for ${Math.round(d.ttl / 60)} minutes. Do not share it with anyone.` + SIG.en, critical: true }),
+    payment_link:             (d) => ({ subject: 'Your UJAM payment link', text: `Hello ${d.name ?? ''},\nYour UJAM membership is awaiting payment (${d.amount} ${d.currency}).\nPay securely here: ${d.link}\nVerification code sent separately. Link expires on ${d.expires}.` + SIG.en, critical: true }),
+    payment_code:             (d) => ({ subject: 'Payment verification code', text: `Your UJAM payment verification code: ${d.code}. Do not share it.` + SIG.en, critical: true }),
+    payment_reminder:         (d) => ({ subject: 'Reminder: your UJAM membership is pending', text: `Hello ${d.name ?? ''},\nYour payment of ${d.amount} ${d.currency} has not been received yet. Link: ${d.link}` + SIG.en }),
+    payment_paid:             (d) => ({ subject: `Payment receipt ${d.receipt}`, text: `Your payment of ${d.amount} ${d.currency} is confirmed (receipt ${d.receipt}).${d.member_number ? `\nYour UJAM member number: ${d.member_number}.` : ''}\nAccess your space: ${d.url}` + SIG.en }),
+    payment_failed:           (d) => ({ subject: 'Payment failed', text: `Your payment of ${d.amount} ${d.currency} did not go through. Try again from your space: ${d.url}` + SIG.en }),
+    proof_rejected:           (d) => ({ subject: 'Payment proof rejected', text: `Your payment proof was rejected. Reason: ${d.note ?? 'not specified'}. You may submit a new one.` + SIG.en }),
+    welcome:                  (d) => ({ subject: 'Welcome to UJAM', text: `Welcome ${d.name ?? ''}! Your account is active. UJAM number: ${d.member_number}.` + SIG.en }),
+    account_status:           (d) => ({ subject: 'Your UJAM account has been updated', text: `Your UJAM account status changed: ${d.status}.${d.reason ? ' Reason: ' + d.reason + '.' : ''}` + SIG.en }),
+    role_assigned:            (d) => ({ subject: 'New responsibility at UJAM', text: `You have been appointed: ${d.role}${d.scope ? ' (' + d.scope + ')' : ''}. Log in: ${d.url}` + SIG.en }),
+    role_revoked:             (d) => ({ subject: 'End of responsibility at UJAM', text: `Your responsibility "${d.role}" has ended.${d.reason ? ' Reason: ' + d.reason + '.' : ''}` + SIG.en }),
+    mandate_appointed:        (d) => ({ subject: 'Appointed to a UJAM bureau', text: `You have been appointed ${d.position} of ${d.bureau}, from ${d.start} to ${d.end} (mandate no. ${d.term}).` + SIG.en }),
+    mandate_expiring:         (d) => ({ subject: `Mandate ending in ${d.days} days`, text: `The mandate of ${d.person} (${d.position}, ${d.bureau}) ends on ${d.end}, in ${d.days} days.` + SIG.en }),
+    call_published:           (d) => ({ subject: `Call for applications: ${d.title}`, text: `A call is open: ${d.title}. Deadline: ${d.closes}. Details: ${d.url}` + SIG.en }),
+    candidacy_received:       (d) => ({ subject: 'Application registered', text: `Your application for "${d.title}" (${d.post}) is registered. Track it: ${d.url}` + SIG.en }),
+    candidacy_awaiting_payment:(d) => ({ subject: 'Application: payment required', text: `To confirm your application for "${d.title}", pay ${d.amount} ${d.currency}: ${d.url}` + SIG.en }),
+    candidacy_review:         (d) => ({ subject: 'Application under review', text: `Your file for "${d.title}" is complete and will be reviewed by the committee.` + SIG.en }),
+    candidacy_assigned:       (d) => ({ subject: 'Position awarded', text: `Your application for "${d.title}" was accepted: you are ${d.post}. Account active (number ${d.member_number}).` + SIG.en }),
+    candidacy_rejected:       (d) => ({ subject: 'Decision on your application', text: `Your application for "${d.title}" was not retained.${d.reason ? ' Reason: ' + d.reason + '.' : ''}` + SIG.en }),
+    candidacy_waitlist:       (d) => ({ subject: 'Application on waiting list', text: `Your application for "${d.title}" is on the waiting list (rank ${d.rank}).` + SIG.en }),
+    candidacy_closed_post:    (d) => ({ subject: 'Position already filled', text: `The position "${d.post}" in call "${d.title}" has just been filled.` + SIG.en }),
+    candidacy_accepted_b:     (d) => ({ subject: 'Application accepted: confirmation required', text: `Your file for "${d.title}" is accepted. Confirm before ${d.deadline}: ${d.url}` + SIG.en }),
+    candidacy_expired:        (d) => ({ subject: 'Confirmation deadline passed', text: `The deadline to confirm your acceptance for "${d.title}" has passed.` + SIG.en }),
+    candidacy_ineligible:     (d) => ({ subject: 'Application not eligible', text: `Your application for "${d.title}" cannot proceed: ${d.reason}.` + SIG.en }),
+    committee_assigned:       (d) => ({ subject: 'Review committee', text: `You are a member of the review committee for "${d.title}". Access: ${d.url}` + SIG.en }),
+    contact_received:         (d) => ({ subject: `Contact message: ${d.subject ?? ''}`, text: `${d.name} (${d.email}): ${d.message}` }),
+    stepup:                   (d) => ({ subject: `Security verification: ${d.code}`, text: `Your UJAM security verification code: ${d.code}. Valid for ${Math.round(d.ttl / 60)} minutes.` + SIG.en, critical: true }),
+  },
+};
+
+/** Selectionne le template dans la langue de l'utilisateur (fr par defaut). */
+const render = async (ctx, template, data, lang = 'fr') => {
+  const dict = TEMPLATES[lang] ?? TEMPLATES.fr;
+  const base = dict[template]?.(data) ?? TEMPLATES.fr[template]?.(data);
+  if (!base) throw new Error(`Modele inconnu : ${template}`);
   const over = await ctx.settings.get('templates');
   return { ...base, over };
 };
 
-const htmlWrap = (subject, text, appUrl = '') => {
+const htmlWrap = (subject, text, appUrl = '', lang = 'fr') => {
   const esc = (s) => String(s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -76,8 +113,12 @@ const htmlWrap = (subject, text, appUrl = '') => {
     .replace(/\n/g, '<br>')
     .replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="color:#0F5C6E;text-decoration:underline">$1</a>`);
 
+  const footer = lang === 'en'
+    ? { privacy: 'Privacy', legal: 'Legal notice', auto: 'This message was sent automatically - do not reply directly.' }
+    : { privacy: 'Confidentialite', legal: 'Mentions legales', auto: 'Ce message a ete envoye automatiquement - ne pas repondre directement.' };
+
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${lang}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -87,79 +128,35 @@ const htmlWrap = (subject, text, appUrl = '') => {
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#F7F1E5;padding:32px 0;">
   <tr><td align="center">
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
-
-      <!-- EN-TÊTE : Nuit UJAM + Jaune Soleil -->
       <tr>
         <td style="background:#07161B;border-radius:16px 16px 0 0;padding:28px 32px;text-align:center;">
-          <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="text-align:center;">
-                <!-- Logo texte UJAM -->
-                <div style="display:inline-block;width:72px;height:72px;background:#FDFC04;border-radius:50%;line-height:72px;text-align:center;font-size:20px;font-weight:900;color:#07161B;font-family:Arial,sans-serif;margin-bottom:16px;">
-                  UJAM
-                </div>
-                <br>
-                <!-- Nom complet -->
-                <span style="font-family:Georgia,serif;font-size:22px;font-weight:700;color:#FDFC04;letter-spacing:1px;">
-                  Union des Jeunes d&rsquo;Afrique et Madagascar
-                </span>
-                <br>
-                <!-- Filet Or Étoile -->
-                <div style="width:80px;height:3px;background:#C87A1C;margin:12px auto 0;border-radius:2px;"></div>
-              </td>
-            </tr>
-          </table>
+          <div style="display:inline-block;width:72px;height:72px;background:#FDFC04;border-radius:50%;line-height:72px;text-align:center;font-size:20px;font-weight:900;color:#07161B;font-family:Arial,sans-serif;margin-bottom:16px;">UJAM</div>
+          <br>
+          <span style="font-family:Georgia,serif;font-size:20px;font-weight:700;color:#FDFC04;letter-spacing:1px;">Union des Jeunes d&rsquo;Afrique et Madagascar</span>
+          <br>
+          <div style="width:80px;height:3px;background:#C87A1C;margin:12px auto 0;border-radius:2px;"></div>
         </td>
       </tr>
-
-      <!-- CORPS : Blanc -->
       <tr>
         <td style="background:#FFFFFF;padding:36px 40px 28px;">
-          <!-- Sujet -->
-          <h2 style="margin:0 0 20px;font-family:Georgia,serif;font-size:22px;font-weight:700;color:#0F5C6E;line-height:1.3;">
-            ${esc(subject)}
-          </h2>
-          <!-- Contenu -->
-          <div style="font-size:17px;line-height:1.7;color:#010101;">
-            ${esc(text)}
-          </div>
+          <h2 style="margin:0 0 20px;font-family:Georgia,serif;font-size:20px;font-weight:700;color:#0F5C6E;line-height:1.3;">${esc(subject)}</h2>
+          <div style="font-size:16px;line-height:1.7;color:#010101;">${esc(text)}</div>
         </td>
       </tr>
-
-      <!-- SÉPARATEUR Or Étoile -->
+      <tr><td style="background:#FFFFFF;padding:0 40px;"><div style="height:3px;background:#C87A1C;border-radius:2px;"></div></td></tr>
       <tr>
-        <td style="background:#FFFFFF;padding:0 40px;">
-          <div style="height:3px;background:#C87A1C;border-radius:2px;"></div>
+        <td style="background:#07161B;border-radius:0 0 16px 16px;padding:24px 32px;text-align:center;">
+          <p style="margin:0 0 10px;font-size:13px;color:#9FD6E3;">
+            <a href="${appUrl}" style="color:#9FD6E3;text-decoration:none;">ujam.org</a>
+            &nbsp;&bull;&nbsp;
+            <a href="${appUrl}/p/confidentialite" style="color:#9FD6E3;text-decoration:none;">${footer.privacy}</a>
+            &nbsp;&bull;&nbsp;
+            <a href="${appUrl}/p/mentions-legales" style="color:#9FD6E3;text-decoration:none;">${footer.legal}</a>
+          </p>
+          <p style="margin:0 0 6px;font-size:14px;font-weight:600;color:#FDFC04;">Union des Jeunes d&rsquo;Afrique et Madagascar (UJAM)</p>
+          <p style="margin:0;font-size:12px;color:#BDA57B;">${footer.auto}</p>
         </td>
       </tr>
-
-      <!-- PIED DE PAGE : Nuit UJAM -->
-      <tr>
-        <td style="background:#07161B;border-radius:0 0 16px 16px;padding:24px 32px;">
-          <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="text-align:center;">
-                <!-- Liens institutionnels -->
-                <p style="margin:0 0 10px;font-size:14px;color:#9FD6E3;">
-                  <a href="${appUrl}" style="color:#9FD6E3;text-decoration:none;">ujam.org</a>
-                  &nbsp;&bull;&nbsp;
-                  <a href="${appUrl}/p/confidentialite" style="color:#9FD6E3;text-decoration:none;">Confidentialité</a>
-                  &nbsp;&bull;&nbsp;
-                  <a href="${appUrl}/p/mentions-legales" style="color:#9FD6E3;text-decoration:none;">Mentions légales</a>
-                </p>
-                <!-- Signature -->
-                <p style="margin:0 0 6px;font-size:15px;font-weight:600;color:#FDFC04;">
-                  Union des Jeunes d&rsquo;Afrique et Madagascar (UJAM)
-                </p>
-                <p style="margin:0;font-size:13px;color:#BDA57B;">
-                  Ce message a été envoyé automatiquement &mdash; ne pas répondre directement.
-                </p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-
     </table>
   </td></tr>
 </table>
@@ -167,14 +164,15 @@ const htmlWrap = (subject, text, appUrl = '') => {
 </html>`;
 };
 
-/** Crée les lignes d'envoi (boîte d'envoi) ; l'envoi réel est fait par process(). */
+/** Cree les lignes d'envoi ; l'envoi reel est fait par process(). */
 export function createNotifier(ctx) {
   const notify = async ({ userId, email, phone, template, data = {}, channels, dedupeKey, sendAfter, immediate = false, q }) => {
     const x = q ?? ctx.db;
     let u = null;
-    if (userId) u = await x.one('select id, email, phone, first_name, last_name from users where id=$1', [userId]);
+    if (userId) u = await x.one('select id, email, phone, first_name, last_name, lang from users where id=$1', [userId]);
+    const lang = u?.lang ?? 'fr';
     const to = { email: email ?? u?.email, whatsapp: phone ?? u?.phone, inapp: u?.id };
-    const tpl = await render(ctx, template, { name: u ? `${u.first_name ?? ''}`.trim() : undefined, ...data });
+    const tpl = await render(ctx, template, { name: u ? `${u.first_name ?? ''}`.trim() : undefined, ...data }, lang);
     const chs = channels ?? ['whatsapp', 'email', 'inapp'];
     const ids = [];
     for (const ch of chs) {
@@ -185,7 +183,7 @@ export function createNotifier(ctx) {
       const row = await x.one(
         `insert into notifications(user_id, channel, to_addr, template, subject, body, payload, send_after, dedupe_key)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (dedupe_key) do nothing returning id`,
-        [u?.id ?? null, ch, String(to[ch]), template, tpl.subject, body, JSON.stringify({ critical: !!tpl.critical }), sendAfter ?? new Date(), key]);
+        [u?.id ?? null, ch, String(to[ch]), template, tpl.subject, body, JSON.stringify({ critical: !!tpl.critical, lang }), sendAfter ?? new Date(), key]);
       if (row) ids.push(row.id);
     }
     if (immediate && !q && ids.length) await process({ ids });
@@ -200,10 +198,13 @@ export function createNotifier(ctx) {
     let sent = 0, failed = 0;
     for (const n of rows) {
       try {
+        const lang = (typeof n.payload === 'object' ? n.payload : JSON.parse(n.payload ?? '{}')).lang ?? 'fr';
         let ref = null;
-        if (n.channel === 'inapp') { /* rien à envoyer */ }
-        else if (n.channel === 'email') { const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body, ctx.cfg.appUrl) }); ref = r.id; }
-        else if (n.channel === 'whatsapp') {
+        if (n.channel === 'inapp') { /* rien */ }
+        else if (n.channel === 'email') {
+          const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body, ctx.cfg.appUrl, lang) });
+          ref = r.id;
+        } else if (n.channel === 'whatsapp') {
           const r = await ctx.convessa.send(n.to_addr, n.body); ref = r.messageId;
           if (cfg.whatsapp_min_interval_ms) await ctx.sleep(cfg.whatsapp_min_interval_ms);
         }
@@ -215,12 +216,11 @@ export function createNotifier(ctx) {
         await ctx.db.query(`update notifications set attempts=$2, status=$3, error=$4, send_after=$5 where id=$1`,
           [n.id, attempts, final ? 'failed' : 'pending', String(e.message).slice(0, 300), new Date(now.getTime() + Math.min(2 ** attempts, 60) * 60000)]);
         failed++;
-        // repli : un message critique WhatsApp qui échoue est doublé par e-mail
-        if (n.channel === 'whatsapp' && n.user_id && JSON.parse(JSON.stringify(n.payload)).critical && (final || ids)) {
-          const u = await ctx.db.one('select email from users where id=$1', [n.user_id]);
-          if (u?.email) {
+        if (n.channel === 'whatsapp' && n.user_id && (typeof n.payload === 'object' ? n.payload : JSON.parse(n.payload ?? '{}')).critical && (final || ids)) {
+          const u2 = await ctx.db.one('select email from users where id=$1', [n.user_id]);
+          if (u2?.email) {
             const fb = await ctx.db.one(`insert into notifications(user_id,channel,to_addr,template,subject,body,payload,dedupe_key) values ($1,'email',$2,$3,$4,$5,$6,$7) on conflict (dedupe_key) do nothing returning id`,
-              [n.user_id, u.email, n.template, n.subject, n.body, n.payload, `fb:${n.id}`]);
+              [n.user_id, u2.email, n.template, n.subject, n.body, n.payload, `fb:${n.id}`]);
             if (fb) await process({ ids: [fb.id] });
           }
         }
@@ -229,7 +229,6 @@ export function createNotifier(ctx) {
     return { sent, failed };
   };
 
-  /** Suit le statut des messages WhatsApp mis en file chez Convessa. */
   const refreshWhatsappStatus = async () => {
     if (ctx.convessa.kind === 'console') return 0;
     const rows = await ctx.db.query(`select id, provider_ref from notifications where channel='whatsapp' and status='sent' and provider_ref is not null and sent_at > now() - interval '1 hour' and (payload->>'checked') is null limit 50`);
@@ -237,11 +236,12 @@ export function createNotifier(ctx) {
     for (const r of rows) {
       try {
         const st = await ctx.convessa.status(r.provider_ref);
-        if (st === 'failed') await ctx.db.query(`update notifications set status='failed', error='Échec signalé par Convessa' where id=$1`, [r.id]);
+        if (st === 'failed') await ctx.db.query(`update notifications set status='failed', error='Echec signale par Convessa' where id=$1`, [r.id]);
         if (st !== 'queued') { await ctx.db.query(`update notifications set payload = payload || '{"checked":true}'::jsonb where id=$1`, [r.id]); n++; }
       } catch { /* prochain passage */ }
     }
     return n;
   };
+
   return { notify, process, refreshWhatsappStatus };
 }

@@ -8,7 +8,7 @@ import { PayPanel } from '../../pay.jsx';
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export default function Dashboard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, roles, territory, isAdmin, refresh } = useAuth();
   const pays = useAsync(() => api.get('/me/payments'), []);
   const mand = useAsync(() => api.get('/me/mandates'), []);
@@ -47,7 +47,7 @@ export default function Dashboard() {
         <div className="row mt">
           <StatusBadge s={user.status} />
           {user.status === 'active' && (
-            <a className="btn strong small" href={`${API_BASE}/api/me/card.pdf`} target="_blank" rel="noreferrer">
+            <a className="btn strong small" href={`${API_BASE}/api/me/card.pdf?lang=${i18n.resolvedLanguage ?? 'fr'}`} target="_blank" rel="noreferrer">
               {t('member.myCard')}
             </a>
           )}

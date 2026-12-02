@@ -136,7 +136,12 @@ export function Footer({ site, menu }) {
         <select
           id="lng"
           value={i18n.resolvedLanguage}
-          onChange={(e) => i18n.changeLanguage(e.target.value)}
+          onChange={async (e) => {
+            const lang = e.target.value;
+            await i18n.changeLanguage(lang);
+            // Synchroniser avec le profil utilisateur si connecté
+            try { await api.patch('/me', { lang }); } catch { /* ok si non connecté */ }
+          }}
           style={{ minHeight: 48 }}
         >
           <option value="fr">Français</option>
