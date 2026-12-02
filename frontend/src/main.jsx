@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import '@fontsource/lora/400.css'; import '@fontsource/lora/700.css';
 import '@fontsource/montserrat/400.css'; import '@fontsource/montserrat/500.css'; import '@fontsource/montserrat/600.css'; import '@fontsource/montserrat/700.css';
 import './styles.css';
+import './i18n/index.js';
 import App from './App.jsx';
 import { AuthProvider } from './auth.jsx';
 import { ToastProvider, StepUpHost } from './ui.jsx';

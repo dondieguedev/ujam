@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { useAsync, Btn } from '../ui.jsx';
 import { useTheme } from '../theme.jsx';
-
-const CATS = [['communique', 'Communiqués'], ['compte_rendu', 'Comptes rendus'], ['discours', 'Discours et interviews'], ['point_presse', 'Point de presse']];
 
 function Drop({ label, items, active }) {
   const [open, setOpen] = useState(false);
@@ -19,60 +18,136 @@ function Drop({ label, items, active }) {
 }
 
 export function Header({ menu }) {
+  const { t } = useTranslation();
   const { user, isAdmin } = useAuth();
   const theme = useTheme();
   const [mobile, setMobile] = useState(false);
   const loc = useLocation();
   useEffect(() => { setMobile(false); }, [loc.pathname]);
   useEffect(() => { document.body.style.overflow = mobile ? 'hidden' : ''; }, [mobile]);
+
   const pages = new Set((menu ?? []).map((p) => p.slug));
   const has = (slug) => !menu || pages.has(slug);
-  const lead = [['leadership-biographie', 'Biographie'], ['leadership-role', 'Rôle et attributions'], ['leadership-serment', 'Serment'], ['leadership-phrases', 'Les phrases fortes']].filter(([s]) => has(s)).map(([s, l]) => ({ to: `/p/${s}`, label: l }));
-  const news = [...CATS.map(([k, l]) => ({ to: `/actualites?categorie=${k}`, label: l })), { to: '/actualites', label: 'Toutes les actualités' }];
-  const leadItems = [...lead, { to: '/contact', label: 'Écrire au Leadership' }];
-  const about = [has('l-ujam') && { to: '/p/l-ujam', label: 'Qui sommes-nous ?' }, has('statuts') && { to: '/p/statuts', label: 'Statuts' }, { to: '/institutions', label: 'Nos institutions' }, { to: '/pays', label: 'Les pays' }].filter(Boolean);
+
+  const lead = [
+    ['leadership-biographie', t('nav.biography')],
+    ['leadership-role', t('nav.role')],
+    ['leadership-serment', t('nav.oath')],
+    ['leadership-phrases', t('nav.phrases')],
+  ].filter(([s]) => has(s)).map(([s, l]) => ({ to: `/p/${s}`, label: l }));
+
+  const news = [
+    { to: `/actualites?categorie=communique`, label: t('nav.communique') },
+    { to: `/actualites?categorie=compte_rendu`, label: t('nav.compte_rendu') },
+    { to: `/actualites?categorie=discours`, label: t('nav.discours') },
+    { to: `/actualites?categorie=point_presse`, label: t('nav.point_presse') },
+    { to: '/actualites', label: t('nav.allNews') },
+  ];
+
+  const leadItems = [...lead, { to: '/contact', label: t('nav.writeLeadership') }];
+
+  const about = [
+    has('l-ujam') && { to: '/p/l-ujam', label: t('nav.whoAreWe') },
+    has('statuts') && { to: '/p/statuts', label: t('nav.statutes') },
+    { to: '/institutions', label: t('nav.institutions') },
+    { to: '/pays', label: t('nav.countries') },
+  ].filter(Boolean);
+
   const path = loc.pathname;
-  const me = user ? { to: isAdmin ? '/admin' : '/espace', label: isAdmin ? 'Administration' : 'Mon espace' } : { to: '/connexion', label: 'Connexion' };
+  const me = user
+    ? { to: isAdmin ? '/admin' : '/espace', label: isAdmin ? t('nav.admin') : t('nav.mySpace') }
+    : { to: '/connexion', label: t('nav.login') };
+
   return <header className="header">
     <div className="container bar">
-      <button className="burger" aria-label="Ouvrir le menu" aria-expanded={mobile} onClick={() => setMobile(true)}>☰</button>
+      <button className="burger" aria-label={t('nav.openMenu')} aria-expanded={mobile} onClick={() => setMobile(true)}>☰</button>
       <nav className="nav main-nav" aria-label="Navigation principale">
-        <Drop label="Actualités" items={news} active={path.startsWith('/actualites')} />
-        {has('priorites') && <NavLink to="/p/priorites">Nos priorités</NavLink>}
-        <Drop label="Le Leadership" items={leadItems} active={path.startsWith('/p/leadership')} />
+        <Drop label={t('nav.news')} items={news} active={path.startsWith('/actualites')} />
+        {has('priorites') && <NavLink to="/p/priorites">{t('nav.priorities')}</NavLink>}
+        <Drop label={t('nav.leadership')} items={leadItems} active={path.startsWith('/p/leadership')} />
       </nav>
-      <Link className="logo" to="/" aria-label="UJAM, accueil"><img src="/logo.png" alt="Logo de l’UJAM" width="80" height="80" /></Link>
+      <Link className="logo" to="/" aria-label="UJAM, accueil"><img src="/logo.png" alt="Logo de l'UJAM" width="80" height="80" /></Link>
       <div className="nav right">
-        <nav className="nav main-nav" aria-label="Navigation secondaire"><Drop label="L’UJAM" items={about} active={path === '/institutions' || path.startsWith('/pays') || path === '/p/l-ujam'} /><NavLink to="/appels">Appels</NavLink></nav>
+        <nav className="nav main-nav" aria-label="Navigation secondaire">
+          <Drop label={t('nav.ujam')} items={about} active={path === '/institutions' || path.startsWith('/pays') || path === '/p/l-ujam'} />
+          <NavLink to="/appels">{t('nav.calls')}</NavLink>
+        </nav>
         <span className="hide-sm">
-          <Btn to="/adherer" kind="strong" small>Adhérer</Btn>
+          <Btn to="/adherer" kind="strong" small>{t('nav.join')}</Btn>
           <NavLink to={me.to}>{me.label}</NavLink>
         </span>
         <button className="theme-toggle" onClick={theme.cycle} aria-label={`${theme.label} (changer)`} title={theme.label}>{theme.icon}</button>
       </div>
     </div>
     <div className={`mobile-menu ${mobile ? 'open' : ''}`} role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!mobile}>
-      <div className="row between"><strong style={{ color: 'var(--ujam-jaune)', fontSize: 24 }}>UJAM</strong><button className="burger" aria-label="Fermer le menu" onClick={() => setMobile(false)}>✕</button></div>
-      <Btn to="/adherer" kind="strong" block style={{ margin: '20px 0' }}>Adhérer à l’UJAM</Btn>
+      <div className="row between"><strong style={{ color: 'var(--ujam-jaune)', fontSize: 24 }}>UJAM</strong><button className="burger" aria-label={t('nav.closeMenu')} onClick={() => setMobile(false)}>✕</button></div>
+      <Btn to="/adherer" kind="strong" block style={{ margin: '20px 0' }}>{t('home.joinBtn')}</Btn>
       <Link to={me.to}>{me.label}</Link>
-      <div className="grp">Actualités</div>{news.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
-      <div className="grp">Le Leadership</div>{leadItems.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
-      <div className="grp">L’UJAM</div>{has('priorites') && <Link to="/p/priorites">Nos priorités</Link>}{about.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}<Link to="/appels">Appels à candidature</Link><Link to="/contact">Contact</Link>
+      <div className="grp">{t('nav.news')}</div>{news.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
+      <div className="grp">{t('nav.leadership')}</div>{leadItems.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
+      <div className="grp">{t('nav.ujam')}</div>
+      {has('priorites') && <Link to="/p/priorites">{t('nav.priorities')}</Link>}
+      {about.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
+      <Link to="/appels">{t('home.callsTitle')}</Link>
+      <Link to="/contact">{t('nav.writeLeadership')}</Link>
     </div>
   </header>;
 }
 
 export function Footer({ site, menu }) {
+  const { t, i18n } = useTranslation();
   const theme = useTheme();
   const legal = (menu ?? []).filter((p) => p.menu_group === 'Informations légales');
   const s = site?.site;
-  return <footer className="footer"><div className="container grid c3" style={{ gap: 40 }}>
-    <div><img src="/logo.png" alt="" width="72" height="72" style={{ marginBottom: 12 }} /><h4>{s?.name ?? 'UJAM'}</h4><p>{s?.tagline}</p>{s?.contact_email && <p><a href={`mailto:${s.contact_email}`}>{s.contact_email}</a></p>}{s?.contact_phone && <p>{s.contact_phone}</p>}</div>
-    <div><h4>Navigation</h4><ul><li><Link to="/adherer">Adhérer</Link></li><li><Link to="/appels">Appels à candidature</Link></li><li><Link to="/pays">Les pays</Link></li><li><Link to="/institutions">Nos institutions</Link></li><li><Link to="/contact">Contact</Link></li></ul></div>
-    <div><h4>Informations</h4><ul>{legal.map((p) => <li key={p.slug}><Link to={`/p/${p.slug}`}>{p.title}</Link></li>)}</ul>
-      <label htmlFor="th" style={{ display: 'block', fontWeight: 700, margin: '16px 0 8px' }}>Affichage</label>
-      <select id="th" value={theme.pref} onChange={(e) => theme.set(e.target.value)} style={{ minHeight: 48 }}><option value="auto">Automatique</option><option value="light">Thème clair</option><option value="dark">Thème sombre</option></select></div>
-  </div><div className="container" style={{ marginTop: 32, paddingTop: 20, borderTop: '1px solid var(--ujam-ligne)', fontSize: 16 }}>{s?.footer}</div></footer>;
+
+  return <footer className="footer">
+    <div className="container grid c3" style={{ gap: 40 }}>
+      <div>
+        <img src="/logo.png" alt="" width="72" height="72" style={{ marginBottom: 12 }} />
+        <h4>{s?.name ?? 'UJAM'}</h4>
+        <p>{s?.tagline}</p>
+        {s?.contact_email && <p><a href={`mailto:${s.contact_email}`}>{s.contact_email}</a></p>}
+        {s?.contact_phone && <p>{s.contact_phone}</p>}
+      </div>
+      <div>
+        <h4>{t('footer.navigation')}</h4>
+        <ul>
+          <li><Link to="/adherer">{t('footer.join')}</Link></li>
+          <li><Link to="/appels">{t('footer.callsForApplications')}</Link></li>
+          <li><Link to="/pays">{t('footer.countries')}</Link></li>
+          <li><Link to="/institutions">{t('footer.institutions')}</Link></li>
+          <li><Link to="/contact">{t('footer.contact')}</Link></li>
+        </ul>
+      </div>
+      <div>
+        <h4>{t('footer.information')}</h4>
+        <ul>{legal.map((p) => <li key={p.slug}><Link to={`/p/${p.slug}`}>{p.title}</Link></li>)}</ul>
+
+        {/* Sélecteur de thème */}
+        <label htmlFor="th" style={{ display: 'block', fontWeight: 700, margin: '16px 0 8px' }}>{t('footer.display')}</label>
+        <select id="th" value={theme.pref} onChange={(e) => theme.set(e.target.value)} style={{ minHeight: 48 }}>
+          <option value="auto">{t('footer.themeAuto')}</option>
+          <option value="light">{t('footer.themeLight')}</option>
+          <option value="dark">{t('footer.themeDark')}</option>
+        </select>
+
+        {/* Sélecteur de langue */}
+        <label htmlFor="lng" style={{ display: 'block', fontWeight: 700, margin: '12px 0 8px' }}>{t('footer.language')}</label>
+        <select
+          id="lng"
+          value={i18n.resolvedLanguage}
+          onChange={(e) => i18n.changeLanguage(e.target.value)}
+          style={{ minHeight: 48 }}
+        >
+          <option value="fr">🇫🇷 Français</option>
+          <option value="en">🇬🇧 English</option>
+        </select>
+      </div>
+    </div>
+    <div className="container" style={{ marginTop: 32, paddingTop: 20, borderTop: '1px solid var(--ujam-ligne)', fontSize: 16 }}>
+      {s?.footer}
+    </div>
+  </footer>;
 }
 
 export default function PublicLayout() {

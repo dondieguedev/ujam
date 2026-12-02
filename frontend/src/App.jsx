@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import PublicLayout from './layout/PublicLayout.jsx';
 import { Shell, memberGroups, adminGroups } from './layout/AppShell.jsx';
 import { useAuth } from './auth.jsx';
@@ -17,8 +18,15 @@ const A = (n) => L(() => import(`./pages/admin/${n}.jsx`));
 const mem = { Dashboard: M('Dashboard'), Profile: M('Profile'), Security: M('Security'), Payments: M('Payments'), MyCandidacies: M('MyCandidacies'), Notifications: M('Notifications'), Mandates: M('Mandates') };
 const adm = { Dashboard: A('Dashboard'), Members: A('Members'), Territories: A('Territories'), Countries: A('Countries'), Bureaus: A('Bureaus'), Calls: A('Calls'), CallNew: A('CallNew'), CallDetail: A('CallDetail'), Candidacy: A('Candidacy'), Payments: A('Payments'), Articles: A('Articles'), Pages: A('Pages'), Heroes: A('Heroes'), Roles: A('Roles'), Settings: A('Settings'), Audit: A('Audit'), Outbox: A('Outbox'), Messages: A('Messages') };
 
-function Member() { return <Shell groups={memberGroups()} area="member" />; }
-function Admin() { const { can, roles } = useAuth(); return <Shell groups={adminGroups(can, roles)} area="admin" />; }
+function Member() {
+  const { t } = useTranslation();
+  return <Shell groups={memberGroups(t)} area="member" />;
+}
+function Admin() {
+  const { can, roles } = useAuth();
+  const { t } = useTranslation();
+  return <Shell groups={adminGroups(can, roles, t)} area="admin" />;
+}
 
 export default function App() {
   return <Suspense fallback={<Spinner />}><Routes>
