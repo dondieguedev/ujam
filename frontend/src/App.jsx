@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { usePageTitle } from './usePageTitle.js';
 import PublicLayout from './layout/PublicLayout.jsx';
 import { Shell, memberGroups, adminGroups } from './layout/AppShell.jsx';
 import { useAuth } from './auth.jsx';
@@ -29,6 +30,7 @@ function Admin() {
 }
 
 export default function App() {
+  usePageTitle();
   return <Suspense fallback={<Spinner />}><Routes>
     {/* Page de connexion : layout plein écran sans header/footer */}
     <Route path="connexion" element={<Login />} />

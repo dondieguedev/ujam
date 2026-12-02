@@ -1,4 +1,3 @@
-import { useLang } from '../../i18n/useLang.js';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
