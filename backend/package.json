@@ -9,7 +9,9 @@
     "test": "node --test --test-concurrency=1 'test/*.test.js'",
     "seed:demo": "node src/seed-demo.js",
     "seed:pages": "node src/seed-pages.js",
-    "seed:labels": "node src/seed-level-labels.js"
+    "seed:labels": "node src/seed-level-labels.js",
+    "seed:leadership": "node src/seed-leadership.js",
+    "seed:bureaux": "node src/seed-bureau-config.js"
   },
   "keywords": [],
   "author": "",
