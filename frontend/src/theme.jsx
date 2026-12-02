@@ -41,7 +41,7 @@ export function ThemeProvider({ children }) {
     pref,
     cycle,
     set,
-    icon: pref === 'light' ? '☀' : pref === 'dark' ? '☾' : '◐',
+    icon: pref === 'light' ? 'L' : pref === 'dark' ? 'D' : 'A',
     label: { light: 'Thème clair', dark: 'Thème sombre', auto: 'Thème automatique' }[pref],
   };
 

@@ -165,7 +165,7 @@ export async function memberCardPdf({
   doc.rect(0, 0, W, H).fill('#FFFFFF');
 
   // ══════════════════════════════════════════════
-  //  EN-TÊTE (68pt) — Logo | Titre | Drapeau
+  //  EN-TÊTE (68pt) - Logo | Titre | Drapeau
   // ══════════════════════════════════════════════
   const HDR_H = 68;
   const LOGO_SZ = 52;
@@ -210,20 +210,20 @@ export async function memberCardPdf({
   doc.rect(0, NUM_Y, W, NUM_H).fill('#F0F0F0');
   doc.rect(0, NUM_Y + NUM_H, W, 0.5).fill(C.ligne);
 
-  // N° carte — gauche
+  // N° carte - gauche
   doc.fillColor(C.gris).font('Helvetica').fontSize(6.5)
      .text('N\u00b0  ', 8, NUM_Y + 5, { continued: true });
   doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
      .text(cardNumber ?? '');
 
-  // N° identification — droite en rouge
+  // N° identification - droite en rouge
   doc.fillColor(C.nuit).font('Helvetica').fontSize(6.5)
      .text('N\u00b0 d\u2019identification UJAM : ', W / 2, NUM_Y + 5, { continued: true });
   doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(7.5)
      .text(memberId ?? '');
 
   // ══════════════════════════════════════════════
-  //  CORPS — 3 colonnes
+  //  CORPS - 3 colonnes
   // ══════════════════════════════════════════════
   const BODY_Y = NUM_Y + NUM_H + 1;
   const FOOT_H = 30;
@@ -328,7 +328,7 @@ export async function memberCardPdf({
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
      .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', QR_X, badgeY + 3.5, { width: QR_S, align: 'center' });
 
-  // Date d'expiration (fin du premier mandat actif) — bas de col3
+  // Date d'expiration (fin du premier mandat actif) - bas de col3
   const firstMandate = mandates.find((m) => m.end_date);
   const expY = BODY_Y + BODY_H - 20;
   doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(6.5)
@@ -339,7 +339,7 @@ export async function memberCardPdf({
   }
 
   // ══════════════════════════════════════════════
-  //  PIED (fond bleu UJAM) — ligne MRZ + logo à droite
+  //  PIED (fond bleu UJAM) - ligne MRZ + logo à droite
   // ══════════════════════════════════════════════
   const FOOT_Y = H - FOOT_H;
   doc.rect(0, FOOT_Y, W, FOOT_H).fill(C.bleu);

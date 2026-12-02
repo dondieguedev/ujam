@@ -254,32 +254,32 @@ const PAGES = [
 <div class="grid c3" style="gap:1.5rem;margin:2rem 0">
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">🌍 Développement &amp; Gouvernance</h3>
+    <h3 style="margin-top:0">Développement &amp; Gouvernance</h3>
     <p>Rassembler la jeunesse autour des enjeux de développement et de bonne gouvernance, et mener des plaidoyers auprès des autorités locales, nationales et internationales.</p>
   </div>
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">🌱 Justice Climatique</h3>
+    <h3 style="margin-top:0">Justice Climatique</h3>
     <p>Mobiliser la jeunesse africaine face aux défis environnementaux et au changement climatique pour une justice climatique réelle et durable.</p>
   </div>
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">🌾 Agriculture &amp; Alimentation</h3>
+    <h3 style="margin-top:0">Agriculture &amp; Alimentation</h3>
     <p>Promouvoir les systèmes d'agricultures résilientes, les cultures adaptées et l'utilisation des engrais biologiques pour une alimentation saine et locale.</p>
   </div>
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">💡 Innovation &amp; Entrepreneuriat</h3>
+    <h3 style="margin-top:0">Innovation &amp; Entrepreneuriat</h3>
     <p>Encourager l'entrepreneuriat, l'innovation et l'invention chez les jeunes africains comme leviers de développement endogène.</p>
   </div>
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">🤝 Actions Sociales &amp; Fraternité</h3>
+    <h3 style="margin-top:0">Actions Sociales &amp; Fraternité</h3>
     <p>Mener des actions sociales concrètes et assister les membres, en renforçant la solidarité et la fraternité au sein du mouvement.</p>
   </div>
 
   <div style="background:var(--ujam-surface);border-radius:12px;padding:1.5rem;border-top:4px solid var(--ujam-or)">
-    <h3 style="margin-top:0">🎭 Culture, Sport &amp; Loisirs</h3>
+    <h3 style="margin-top:0">Culture, Sport &amp; Loisirs</h3>
     <p>Renforcer l'amitié et l'unité à travers des activités socioculturelles, sportives et de loisirs qui rapprochent les jeunes du continent.</p>
   </div>
 

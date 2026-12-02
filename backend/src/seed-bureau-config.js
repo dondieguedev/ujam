@@ -7,7 +7,7 @@
  *  - Les règles (taille max, durée de mandat, renouvellements)
  *
  * Usage : node src/seed-bureau-config.js
- * Idempotent — peut être relancé sans risque.
+ * Idempotent - peut être relancé sans risque.
  *
  * IMPORTANT : ce script met à jour les TEMPLATES (nouveaux bureaux créés après).
  * Les bureaux déjà existants conservent leurs postes actuels.
@@ -79,7 +79,7 @@ const TEMPLATES = {
     { key: 'cc',            title: 'Commissaire aux Comptes (CC)',  seats: 1 },
   ],
 
-  /* ── Bureau Départemental (non mentionné explicitement dans les statuts — générique) ── */
+  /* ── Bureau Départemental (non mentionné explicitement dans les statuts - générique) ── */
   departmental: [
     { key: 'president',     title: 'Président Départemental',      seats: 1, grants_role: 'departmental_admin' },
     { key: 'vice_president',title: 'Vice-Président Départemental', seats: 1 },
@@ -120,25 +120,25 @@ const TEMPLATES = {
 /* ══════════════════════════════════════════════════════════════════════════
    Mise à jour des settings
 ══════════════════════════════════════════════════════════════════════════ */
-console.log('📋 Mise à jour des règles des bureaux...');
+console.log('-- Mise à jour des règles des bureaux...');
 await ctx.settings.set('bureau.rules', RULES, root, 'Conformité aux Statuts UJAM (10 octobre 2026)');
-console.log('✅ Règles mises à jour.');
+console.log('OK Règles mises à jour.');
 
-console.log('📋 Mise à jour des templates de postes...');
+console.log('-- Mise à jour des templates de postes...');
 await ctx.settings.set('bureau.templates', TEMPLATES, root, 'Conformité aux Statuts UJAM (10 octobre 2026)');
-console.log('✅ Templates mis à jour.');
+console.log('OK Templates mis à jour.');
 
 /* ══════════════════════════════════════════════════════════════════════════
    Migration optionnelle des bureaux existants (--migrate)
    Met à jour les POSTES des bureaux déjà créés en base
 ══════════════════════════════════════════════════════════════════════════ */
 if (MIGRATE) {
-  console.log('\n🔄 Migration des bureaux existants...');
+  console.log('\n-- Migration des bureaux existants...');
   const bureaux = await ctx.db.query(`SELECT id, level, name FROM bureaus WHERE status <> 'archived'`);
 
   for (const b of bureaux) {
     const tpl = TEMPLATES[b.level];
-    if (!tpl) { console.log(`  ⏭️  ${b.name} (${b.level}) — pas de template`); continue; }
+    if (!tpl) { console.log(`  ⏭️  ${b.name} (${b.level}) - pas de template`); continue; }
 
     // Supprimer les postes existants SANS mandat actif attaché
     const postsWithMandate = await ctx.db.query(
@@ -166,13 +166,13 @@ if (MIGRATE) {
           'INSERT INTO positions(bureau_id, key, title, seats, sort, grants_role) VALUES ($1,$2,$3,$4,$5,$6)',
           [b.id, p.key, p.title, p.seats, i, p.grants_role ?? null]
         );
-        console.log(`  ✅ ${b.name} — poste ajouté : ${p.title}`);
+        console.log(`  OK ${b.name} - poste ajouté : ${p.title}`);
       }
       i++;
     }
-    console.log(`  ✓  ${b.name} (${b.level}) — synchronisé`);
+    console.log(`  ✓  ${b.name} (${b.level}) - synchronisé`);
   }
-  console.log('✅ Migration terminée.');
+  console.log('OK Migration terminée.');
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

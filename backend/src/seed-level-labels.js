@@ -1,7 +1,7 @@
 /**
  * Mise à jour des libellés officiels des niveaux territoriaux par pays
  * Usage : node src/seed-level-labels.js
- * Idempotent — peut être relancé sans risque.
+ * Idempotent - peut être relancé sans risque.
  */
 
 /**

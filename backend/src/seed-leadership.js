@@ -93,7 +93,7 @@ if (user) {
        phone  ? new Date() : null]
     );
   });
-  console.log(`✅ Compte créé : ${user.first_name} ${user.last_name} — N° ${user.member_number}`);
+  console.log(`✅ Compte créé : ${user.first_name} ${user.last_name} - N° ${user.member_number}`);
 }
 
 /* ── 2. Attribuer le rôle leadership (global) ─────────────────────────────── */

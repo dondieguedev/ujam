@@ -139,8 +139,8 @@ export function Footer({ site, menu }) {
           onChange={(e) => i18n.changeLanguage(e.target.value)}
           style={{ minHeight: 48 }}
         >
-          <option value="fr">🇫🇷 Français</option>
-          <option value="en">🇬🇧 English</option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
         </select>
       </div>
     </div>
