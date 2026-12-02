@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import multer from 'multer';
-import { wrap, parse, uuidS, emailS, dateS, normPhone } from '../lib/util.js';
-import { bad, unauthorized, forbidden, notFound, conflict } from '../lib/errors.js';
+import { wrap, parse, uuidS, emailS, dateS } from '../lib/util.js';
+import { bad, unauthorized, forbidden, notFound } from '../lib/errors.js';
 import { memberCardPdf } from '../lib/pdf.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
@@ -11,19 +11,17 @@ export function membershipRoutes(ctx, r) {
   const step = (req) => ctx.auth.requireStepUp(req.session);
   const pdf = (res, buf, name) => res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).send(buf);
 
-  /* ============ Adhesion (creation du compte prospect) ============ */
+  /* ============ Adhesion ============ */
   r.post('/adhesions', wrap(async (req, res) => {
     await ctx.auth.rl(`adh:ip:${req.ip}`, 10, 3600);
     const b = parse(z.object({
       firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), sex: z.enum(['F', 'M', 'X']), birthDate: dateS,
-      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6, 'Le numero WhatsApp est obligatoire').max(30),
+      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6).max(30),
       profession: z.string().trim().max(120).optional(), situation: z.string().trim().max(60).optional(), idDocNumber: z.string().trim().max(60).optional(),
-      territoryId: uuidS, consent: z.literal(true, { message: 'Vous devez accepter les statuts et le traitement de vos donnees' }),
+      territoryId: uuidS, consent: z.literal(true),
     }), req.body);
     const { user, fee } = await ctx.members.startAdhesion(b, { ip: req.ip });
-    if (user.phone) {
-      await ctx.auth.requestOtp({ identifier: user.phone, purpose: 'verify', userId: user.id, ip: req.ip }).catch(() => {});
-    }
+    if (user.phone) await ctx.auth.requestOtp({ identifier: user.phone, purpose: 'verify', userId: user.id, ip: req.ip }).catch(() => {});
     res.status(201).json({ ok: true, identifier: user.email, phone: user.phone, member_number: user.member_number, fee, next: 'verify_contact' });
   }));
 
@@ -55,29 +53,65 @@ export function membershipRoutes(ctx, r) {
     const pr = await ctx.payments.submitProof(p.id, { fileId: f.id, reference: req.body.reference, note: req.body.note });
     res.status(201).json({ id: pr.id, status: 'proof_submitted' });
   }));
-  r.post('/me/adhesion/renew', wrap(async (req, res) => { const p = await ctx.payments.ensureAdhesionPayment(need(req).id); res.json(await ctx.payments.summary(p.id)); }));
+  r.post('/me/adhesion/renew', wrap(async (req, res) => {
+    const p = await ctx.payments.ensureAdhesionPayment(need(req).id);
+    res.json(await ctx.payments.summary(p.id));
+  }));
 
+  /* ── Carte membre PDF ── */
   r.get('/me/card.pdf', wrap(async (req, res) => {
     const u = need(req);
-    if (u.status !== 'active') throw forbidden('La carte est disponible une fois l\'adhesion reglee');
-    const c = u.country_id ? await ctx.geo.countryById(u.country_id) : { name: 'UJAM International', iso2: null };
+    if (u.status !== 'active') throw forbidden('Carte disponible apres activation du compte');
+
+    // Pays avec libellés officiels des niveaux territoriaux
+    const c = u.country_id ? await ctx.geo.countryById(u.country_id) : null;
+    const levelLabels = Array.isArray(c?.level_labels)
+      ? c.level_labels
+      : ['Département', 'Commune', 'Arrondissement'];
+
+    // Chaîne territoriale complète (niveau3 → niveau2 → niveau1)
+    let territory = null;
+    if (u.territory_id) {
+      territory = await ctx.db.one(
+        `SELECT arr.name AS level3, com.name AS level2, dep.name AS level1
+         FROM territories arr
+         JOIN territories com ON com.id = arr.parent_id
+         JOIN territories dep ON dep.id = com.parent_id
+         WHERE arr.id = $1`,
+        [u.territory_id]
+      );
+    }
+
+    // Photo de profil
     let photoBuffer = null;
     if (u.photo_file_id) {
-      try { const f = await ctx.files.read(u.photo_file_id); photoBuffer = f.buffer; } catch { /* pas de photo */ }
+      try { const f = await ctx.files.read(u.photo_file_id); photoBuffer = f.buffer; } catch { /* ok */ }
     }
+
+    // Numéro de carte unique
+    const cardYear = new Date(u.activated_at ?? u.created_at).getFullYear();
+    const cardNumber = `UJAM-CARD-${(u.member_number ?? '').replace('UJAM-', '')}-${cardYear}`;
+
     pdf(res, await memberCardPdf({
-      name: `${u.first_name} ${u.last_name}`,
-      number: u.member_number,
-      country: c.name,
-      iso2: c.iso2 ?? null,
-      since: u.activated_at,
-      status: u.status,
-      verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}`,
-      photo: photoBuffer,
+      firstName:   u.first_name ?? '',
+      lastName:    u.last_name ?? '',
+      sex:         u.sex,
+      birthDate:   u.birth_date,
+      nationality: u.nationality,
+      memberId:    u.member_number,
+      cardNumber,
+      country:     c?.name ?? 'International',
+      iso2:        c?.iso2 ?? null,
+      levelLabels,
+      territory,
+      since:       u.activated_at,
+      status:      u.status,
+      verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
+      photo:       photoBuffer,
     }), `carte-${u.member_number}.pdf`);
   }));
 
-  /* ── Photo de profil (pour affichage dashboard) ── */
+  /* ── Photo de profil ── */
   r.get('/me/photo', wrap(async (req, res) => {
     const u = need(req);
     if (!u.photo_file_id) throw notFound('Aucune photo de profil');
@@ -86,12 +120,15 @@ export function membershipRoutes(ctx, r) {
   }));
 
   r.get('/public/verify/:number', wrap(async (req, res) => {
-    const u = await ctx.db.one('select u.first_name, u.last_name, u.status, u.activated_at, c.name country from users u join countries c on c.id=u.country_id where u.member_number=$1', [req.params.number]);
+    const u = await ctx.db.one(
+      'select u.first_name, u.last_name, u.status, u.activated_at, c.name country from users u join countries c on c.id=u.country_id where u.member_number=$1',
+      [req.params.number]
+    );
     if (!u) return res.json({ valid: false });
     res.json({ valid: u.status === 'active', status: u.status, name: `${u.first_name} ${u.last_name?.[0] ?? ''}.`, country: u.country, since: u.activated_at });
   }));
 
-  /* ============ Paiement par lien securise (sans compte) ============ */
+  /* ============ Paiement par lien ============ */
   r.get('/pay/:token', wrap(async (req, res) => res.json(await ctx.payments.openLink(req.params.token))));
   r.post('/pay/:token/verify', wrap(async (req, res) => {
     await ctx.auth.rl(`pay:ip:${req.ip}`, 30, 3600);
