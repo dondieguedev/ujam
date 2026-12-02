@@ -71,6 +71,43 @@ function fmtSex(s) {
   return s === 'F' ? 'F\u00e9minin' : s === 'M' ? 'Masculin' : '';
 }
 
+/* ─── Helpers MRZ ─── */
+
+// Majuscules, sans accents, uniquement A-Z / 0-9, espaces et tirets → '<'
+function mrzClean(s) {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '<')
+    .replace(/^<+|<+$/g, '');
+}
+
+// Date → AAMMJJ (ex: 2105127 style MRZ). Vide → '<<<<<<'
+function mrzDate(d) {
+  if (!d) return '<<<<<<';
+  const dt = new Date(d);
+  if (isNaN(dt)) return '<<<<<<';
+  const yy = String(dt.getFullYear()).slice(-2);
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}${mm}${dd}`;
+}
+
+// Construit une ligne MRZ de longueur FIXE (len) :
+// UJ<NOM<<PRENOM<<<<<<<<PAYS<AAMMJJ
+function buildMrz({ lastName, firstName, country, expiry, len = 58 }) {
+  const prefix = 'UJ<';
+  const tail = `<${mrzClean(country)}<${mrzDate(expiry)}`;
+  const headMax = len - prefix.length - tail.length;
+
+  let head = `${mrzClean(lastName)}<<${mrzClean(firstName)}`;
+  if (head.length > headMax) head = head.slice(0, headMax);
+
+  const fill = '<'.repeat(Math.max(0, len - prefix.length - head.length - tail.length));
+  return (prefix + head + fill + tail).slice(0, len);
+}
+
 /* ─── Reçu de paiement A4 ─── */
 export async function receiptPdf({ receipt, paidAt, payer, member, amount, currency, label, provider, country }) {
   const doc = new PDFDocument({ size: 'A4', margin: 56 });
@@ -231,18 +268,12 @@ export async function memberCardPdf({
   const QR_COL_W = 86;
   const COL2_W = W - COL2_X - QR_COL_W - 14;
 
-  // 5 lignes réparties uniformément sur BODY_H
-  const NB_ROWS = 5;
-  const ROW_H = BODY_H / NB_ROWS;
-
-  // Sous-colonnes : gauche et droite séparées par un espace au milieu
-  const SC_L_W = COL2_W * 0.46;    // largeur sous-col gauche
-  const SC_R_X = COL2_X + COL2_W * 0.52; // X sous-col droite
-  const SC_R_W = COL2_W * 0.46;    // largeur sous-col droite
+  const SC_L_W = COL2_W * 0.46;
+  const SC_R_X = COL2_X + COL2_W * 0.52;
+  const SC_R_W = COL2_W * 0.46;
 
   const lbl = levelLabels ?? ['D\u00e9partement', 'Commune', 'Arrondissement'];
 
-  // Tableau des 5 lignes : [labelG, valG, labelD, valD]
   const ROWS = [
     ['Nom',                (lastName ?? '').toUpperCase(),
      'Pr\u00e9nom(s)',     firstName ?? ''],
@@ -257,17 +288,14 @@ export async function memberCardPdf({
   ];
 
   ROWS.forEach(([lLabel, lVal, rLabel, rVal], i) => {
-    // Pas fixe de 30pt → lignes plus serrées qu'avec ROW_H (~34.7)
     const STEP = 30;
     const ry = BODY_Y + 10 + i * STEP;
 
-    // Sous-colonne GAUCHE
     doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
        .text(`${lLabel} :`, COL2_X, ry, { width: SC_L_W, lineBreak: false });
     doc.fillColor(C.nuit).font('Helvetica').fontSize(8.5)
        .text(lVal, COL2_X, ry + 10, { width: SC_L_W, lineBreak: false });
 
-    // Sous-colonne DROITE (même Y → alignement parfait)
     doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
        .text(`${rLabel} :`, SC_R_X, ry, { width: SC_R_W, lineBreak: false });
     doc.fillColor(C.nuit).font('Helvetica').fontSize(8.5)
@@ -291,9 +319,8 @@ export async function memberCardPdf({
   doc.fillColor(C.gris).font('Helvetica').fontSize(6)
      .text('Scanner pour v\u00e9rifier', QR_X, QR_Y + QR_S + 3, { width: QR_S, align: 'center' });
 
-  // Badge MEMBRE ACTIF / INACTIF — centré dans l'espace vide sous le QR
   const isActive = status === 'active';
-  const spaceBelow = BODY_H - (QR_Y - BODY_Y) - QR_S - 10; // espace disponible sous QR
+  const spaceBelow = BODY_H - (QR_Y - BODY_Y) - QR_S - 10;
   const badgeH = 14;
   const badgeY = QR_Y + QR_S + 10 + (spaceBelow - badgeH) / 2;
   doc.rect(QR_X, badgeY, QR_S, badgeH).fill(isActive ? C.bleu : '#8B0000');
@@ -311,17 +338,37 @@ export async function memberCardPdf({
   }
 
   // ══════════════════════════════════════════════
-  //  PIED (fond bleu UJAM)
+  //  PIED (fond bleu UJAM) — ligne MRZ + logo à droite
   // ══════════════════════════════════════════════
   const FOOT_Y = H - FOOT_H;
   doc.rect(0, FOOT_Y, W, FOOT_H).fill(C.bleu);
   doc.rect(0, FOOT_Y, W, 2).fill(C.or);
 
-  doc.fillColor('#9FD6E3').font('Helvetica').fontSize(6).text('TITULAIRE', 10, FOOT_Y + 4);
-  doc.fillColor('#FFFFFF').font('Courier-Bold').fontSize(9).text(memberId ?? '', 10, FOOT_Y + 14);
+  // Zone disponible pour la MRZ : de la marge gauche jusqu'au logo
+  const MRZ_X = 10;
+  const LOGO_X = W - 36;                 // position du logo (inchangée)
+  const MRZ_W = LOGO_X - 8 - MRZ_X;      // largeur utile (≈ 366pt)
+  const MRZ_LEN = 58;                    // nombre de caractères fixe
+  // Courier : largeur d'un caractère = 0.6 × taille de police
+  const MRZ_FS = MRZ_W / (MRZ_LEN * 0.6);
 
+  const mrzLine = buildMrz({
+    lastName,
+    firstName,
+    country,
+    expiry: firstMandate?.end_date,
+    len: MRZ_LEN,
+  });
+
+  doc.fillColor('#FFFFFF').font('Courier-Bold').fontSize(MRZ_FS)
+     .text(mrzLine, MRZ_X, FOOT_Y + 2 + (FOOT_H - 2 - MRZ_FS) / 2, {
+       width: MRZ_W + 20,
+       lineBreak: false,
+     });
+
+  // Logo à droite (même position qu'avant)
   if (logoBuf) {
-    doc.image(logoBuf, W - 36, FOOT_Y + 2, { width: 26, height: 26, fit: [26, 26] });
+    doc.image(logoBuf, LOGO_X, FOOT_Y + 2, { width: 26, height: 26, fit: [26, 26] });
   } else {
     doc.fillColor(C.jaune).font('Helvetica-Bold').fontSize(14)
        .text('UJAM', W - 54, FOOT_Y + 8, { width: 46, align: 'right' });
