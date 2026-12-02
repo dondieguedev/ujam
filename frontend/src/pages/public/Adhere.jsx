@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -10,6 +11,7 @@ const STEPS = ['Territoire', 'Identité', 'Contact', 'Certification', 'Vérifica
 const EMPTY = { terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', nationality: '', email: '', phone: '', profession: '', situation: '', consent: false, statutes: false, step: 0 };
 
 export default function Adhere() {
+  const { l } = useLang();
   const [sp] = useSearchParams();
   const { user, refresh } = useAuth();
   const [f, setF, clear] = useLocalDraft('ujam_adhesion_draft', EMPTY);

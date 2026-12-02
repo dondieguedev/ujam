@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -5,6 +6,7 @@ import { Alert, Async, Badge, Btn, Card, Field, Input, Select, StatusBadge, Tabl
 import { ReasonModal } from '../../admin.jsx';
 
 export default function Candidacy() {
+  const { l } = useLang();
   const { id } = useParams(); const toast = useToast();
   const st = useAsync(() => api.get(`/admin/candidacies/${id}`), [id]);
   const [v, setV] = useState({ decision: 'accept', score: '', comment: '' }), [err, setErr] = useState(''), [fin, setFin] = useState(null);

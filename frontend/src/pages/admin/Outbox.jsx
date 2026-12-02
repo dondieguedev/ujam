@@ -1,8 +1,10 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { Alert, Async, Btn, Card, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 
 export default function Outbox() {
+  const { l } = useLang();
   const toast = useToast();
   const [status, setStatus] = useState('failed');
   const st = useAsync(() => api.get('/admin/notifications' + qs({ status })), [status]);

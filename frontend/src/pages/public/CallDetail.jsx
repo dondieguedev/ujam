@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -7,6 +8,7 @@ import { TerritoryPicker, SITUATIONS, useCountry, PhoneInput } from '../../share
 import { LEVEL } from './Calls.jsx';
 
 export default function CallDetail() {
+  const { l } = useLang();
   const { id } = useParams(); const nav = useNavigate(); const { user } = useAuth();
   const st = useAsync(() => api.get(`/public/calls/${id}`), [id]);
   const [post, setPost] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);

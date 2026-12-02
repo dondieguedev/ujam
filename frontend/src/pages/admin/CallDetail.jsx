@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, qs } from '../../api.js';
@@ -6,6 +7,7 @@ import { Alert, Async, Badge, Btn, Card, Input, Select, StatusBadge, Table, Tabs
 import { MemberPicker, ReasonModal } from '../../admin.jsx';
 
 export default function CallDetail() {
+  const { l } = useLang();
   const { id } = useParams(); const nav = useNavigate(); const { can } = useAuth(); const toast = useToast();
   const st = useAsync(() => api.get(`/admin/calls/${id}`), [id]);
   const [tab, setTab] = useState('cands'), [status, setStatus] = useState(''), [act, setAct] = useState(null), [err, setErr] = useState('');

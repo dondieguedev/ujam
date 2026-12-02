@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -5,10 +6,11 @@ import { Alert, Async, Btn, Card, Input, Modal, Money, Pager, Select, StatusBadg
 import { ReasonModal } from '../../admin.jsx';
 
 export default function Payments() {
+  const { l } = useLang();
   const { can } = useAuth();
   const [f, setF] = useState({ status: '', q: '' }), [off, setOff] = useState(0), [sel, setSel] = useState(null);
   const st = useAsync(() => api.get('/admin/payments' + qs({ ...f, offset: off, limit: 25 })), [f.status, f.q, off]);
-  return <><h1>Paiements</h1>
+  return <><h1>{l('Paiements', 'Payments')}</h1>
     <div className="filters"><Input label="Rechercher" type="search" value={f.q} onChange={(e) => { setOff(0); setF({ ...f, q: e.target.value }); }} placeholder="Nom, n° de membre, n° de reçu" />
       <Select label="Statut" value={f.status} onChange={(e) => { setOff(0); setF({ ...f, status: e.target.value }); }} placeholder="Tous" options={['pending', 'proof_submitted', 'paid', 'failed', 'expired', 'refunded'].map((value) => ({ value, label: { pending: 'En attente', proof_submitted: 'Preuve à vérifier', paid: 'Payé', failed: 'Échoué', expired: 'Expiré', refunded: 'Remboursé' }[value] }))} /></div>
     <Async state={st} empty="Aucun paiement.">{(d) => <><Table rows={d} onRow={can('payment.view') ? setSel : undefined} cols={[{ label: 'Payeur', render: (p) => <><b>{p.payer_name}</b><br /><span className="soft small">{p.member_number ?? ''}</span></> }, { label: 'Objet', render: (p) => ({ adhesion: 'Adhésion', study_fee: 'Étude de dossier', other: 'Autre' })[p.purpose] }, { label: 'Montant', render: (p) => p.amount != null ? <Money amount={p.amount} currency={p.currency} /> : '-' }, { label: 'Statut', render: (p) => <>{<StatusBadge s={p.status} />} {p.pending_proofs > 0 && <b>●</b>}</> }, { label: 'Moyen', render: (p) => p.provider ?? '-' }, { label: 'Date', render: (p) => fmtDate(p.paid_at ?? p.created_at) }]} /><Pager total={d.length < 25 && off === 0 ? d.length : 9999} limit={25} offset={off} onChange={setOff} /></>}</Async>

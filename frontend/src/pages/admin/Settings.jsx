@@ -1,8 +1,10 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { Alert, Async, Badge, Btn, Card, Field, Table, Tabs, fmtDate, useAsync, useToast } from '../../ui.jsx';
 
 export default function Settings() {
+  const { l } = useLang();
   const toast = useToast();
   const st = useAsync(() => api.get('/admin/settings'), []);
   const hist = useAsync(() => api.get('/admin/settings-history'), []);
@@ -11,7 +13,7 @@ export default function Settings() {
   const [g, setG] = useState('');
   const cur = g || groups[0];
   const save = async (s) => { setErr(''); try { const v = JSON.parse(drafts[s.key] ?? JSON.stringify(s.value)); await api.put(`/admin/settings/${s.key}`, { value: v, reason: 'Modification depuis l’administration' }); toast('Paramètre enregistré'); setDrafts({ ...drafts, [s.key]: undefined }); st.reload(); hist.reload(); } catch (e) { setErr(`${s.key} : ${e.message}`); } };
-  return <><h1>Configuration</h1><p className="soft">Tous les paramètres ci-dessous s’appliquent immédiatement, sans nouvelle livraison de code. Chaque changement est historisé et peut être annulé.</p>
+  return <><h1>{l('Configuration', 'Configuration')}</h1><p className="soft">Tous les paramètres ci-dessous s’appliquent immédiatement, sans nouvelle livraison de code. Chaque changement est historisé et peut être annulé.</p>
     {err && <Alert kind="err">{err}</Alert>}
     <Tabs tabs={[{ key: 'params', label: 'Paramètres' }, { key: 'hist', label: 'Historique' }]} value={tab} onChange={setTab} />
     {tab === 'params' && <Async state={st}>{(d) => <><div className="row mb">{groups.map((x) => <Btn key={x} small kind={x === cur ? '' : 'secondary'} onClick={() => setG(x)}>{x}</Btn>)}</div>

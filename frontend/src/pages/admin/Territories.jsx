@@ -1,9 +1,11 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Btn, Card, Check, Field, Input, Select, Table, useAsync, useToast, Modal } from '../../ui.jsx';
 
 export default function Territories() {
+  const { l } = useLang();
   const { user } = useAuth(); const toast = useToast();
   const countries = useAsync(() => api.get('/admin/countries'), []);
   const [cid, setCid] = useState(''); const [parent, setParent] = useState(null); const [form, setForm] = useState({ name: '', code: '' }); const [edit, setEdit] = useState(null); const [csv, setCsv] = useState(''); const [err, setErr] = useState(''); const [showCsv, setShowCsv] = useState(false);
@@ -16,7 +18,7 @@ export default function Territories() {
   const labels = country?.level_labels ?? ['Département', 'Commune', 'Arrondissement'];
   const level = (parent?.level ?? 0) + 1;
   const run = async (fn) => { setErr(''); try { await fn(); } catch (e) { setErr(e.message); } };
-  return <><h1>Territoires</h1><p className="soft">Pays → département → commune → arrondissement. Chaque unité a un code unique ; les codes composent le numéro de membre UJAM.</p>
+  return <><h1>{l('Territoires', 'Territories')}</h1><p className="soft">Pays → département → commune → arrondissement. Chaque unité a un code unique ; les codes composent le numéro de membre UJAM.</p>
     <div style={{ maxWidth: 420 }}><Select label="Pays" value={cid} onChange={(e) => { setCid(e.target.value); setParent(null); }} placeholder="Choisissez un pays" options={(countries.data ?? []).map((c) => ({ value: c.id, label: c.name }))} /></div>
     {err && <Alert kind="err">{err}</Alert>}
     {country && <>

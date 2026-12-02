@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -5,6 +6,7 @@ import { Alert, Async, Badge, Btn, Card, Field, Input, Money, Table, useAsync, u
 import { ReasonModal } from '../../admin.jsx';
 
 export default function Countries() {
+  const { l } = useLang();
   const { can, user } = useAuth(); const toast = useToast();
   const st = useAsync(() => api.get('/admin/countries'), []);
   const [sel, setSel] = useState(null), [off, setOff] = useState(null), [err, setErr] = useState('');
@@ -17,7 +19,7 @@ export default function Countries() {
     setErr('');
   };
   const save = async (extra = {}) => { setErr(''); try { const body = { ...extra }; if (can('fee.country')) body.fee_amount = f.fee === '' ? null : Number(f.fee); if (can('territory.manage')) { body.bank_instructions = f.bank || null; body.level_labels = f.labels; } await api.patch(`/admin/countries/${sel.id}`, body); toast('Enregistré'); st.reload(); setSel(null); } catch (e) { setErr(e.message); } };
-  return <><h1>Pays et moyens de paiement</h1><p className="soft">Un pays s’ouvre à l’adhésion lorsque le montant des droits est défini, qu’au moins un moyen de paiement est disponible (prestataire couvrant le pays ou instructions de paiement hors ligne) et que ses unités territoriales existent.</p>
+  return <><h1>{l('Pays et moyens de paiement', 'Countries & payment')}</h1><p className="soft">Un pays s’ouvre à l’adhésion lorsque le montant des droits est défini, qu’au moins un moyen de paiement est disponible (prestataire couvrant le pays ou instructions de paiement hors ligne) et que ses unités territoriales existent.</p>
     <Async state={st}>{(d) => <Table rows={d} onRow={open} cols={[{ label: 'Pays', render: (c) => <b>{c.name}</b> }, { label: 'Devise', key: 'currency' }, { label: 'Droits', render: (c) => c.fee ? <Money amount={c.fee.amount} currency={c.fee.currency} /> : <Badge kind="warn">à définir</Badge> }, { label: 'Membres', key: 'members' }, { label: 'Statut', render: (c) => c.active ? <Badge kind="ok">Ouvert</Badge> : <Badge>Fermé</Badge> }]} />}</Async>
     {sel && <Modal title={sel.name} onClose={() => setSel(null)}>{err && <Alert kind="err">{err}</Alert>}
       <p><b>Statut :</b> {sel.active ? 'ouvert à l’adhésion' : 'fermé'}</p>

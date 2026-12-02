@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -5,9 +6,10 @@ import { Alert, Async, Btn, Card, Input, Money, Pager, Select, StatusBadge, Tabl
 import { ReasonModal } from '../../admin.jsx';
 
 export default function Members() {
+  const { l } = useLang();
   const [f, setF] = useState({ q: '', status: '' }), [off, setOff] = useState(0), [sel, setSel] = useState(null);
   const st = useAsync(() => api.get('/admin/users' + qs({ ...f, offset: off, limit: 20 })), [f.q, f.status, off]);
-  return <><h1>Membres</h1>
+  return <><h1>{l('Membres', 'Members')}</h1>
     <div className="filters"><Input label="Rechercher" type="search" value={f.q} onChange={(e) => { setOff(0); setF({ ...f, q: e.target.value }); }} placeholder="Nom, e-mail, téléphone, n° UJAM" />
       <Select label="Statut" value={f.status} onChange={(e) => { setOff(0); setF({ ...f, status: e.target.value }); }} placeholder="Tous" options={[['active', 'Actifs'], ['prospect', 'Adhésion en attente'], ['pending_confirmation', 'À confirmer'], ['suspended', 'Suspendus'], ['blocked', 'Bloqués'], ['archived', 'Archivés']].map(([value, label]) => ({ value, label }))} /></div>
     <Async state={st}>{(d) => <><p className="soft">{d.total.toLocaleString('fr-FR')} résultat(s)</p><Table rows={d.rows} onRow={setSel} empty="Aucun membre ne correspond."

@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { startAuthentication } from '@simplewebauthn/browser';
@@ -25,6 +26,7 @@ const IconKey = () => (
 const DEFAULT_COUNTRY = AFRICAN_COUNTRIES.find((c) => c.iso === 'BJ');
 
 export default function Login() {
+  const { l } = useLang();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const { refresh, user } = useAuth();

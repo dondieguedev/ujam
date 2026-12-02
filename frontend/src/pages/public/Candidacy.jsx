@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -12,6 +13,7 @@ const MSG = {
 };
 
 export default function Candidacy() {
+  const { l } = useLang();
   const { id } = useParams(); const [sp] = useSearchParams(); const { user, refresh } = useAuth(); const toast = useToast();
   const urlTok = sp.get('token');
   useEffect(() => { if (urlTok) localStorage.setItem(`ujam_cand_${id}`, urlTok); }, [urlTok, id]);

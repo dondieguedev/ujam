@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -5,10 +6,11 @@ import { Alert, Async, Badge, Btn, Input, Modal, Table, fmtDate, useAsync, useTo
 import { ReasonModal, RichText, uploadImage } from '../../admin.jsx';
 
 export default function Pages() {
+  const { l } = useLang();
   const { can } = useAuth(); const toast = useToast();
   const st = useAsync(() => api.get('/admin/pages'), []);
   const [edit, setEdit] = useState(null), [hide, setHide] = useState(null);
-  return <><h1>Pages</h1><p className="soft">Une page masquée disparaît des menus et devient inaccessible au public ; elle reste modifiable ici.</p>
+  return <><h1>{l('Pages', 'Pages')}</h1><p className="soft">Une page masquée disparaît des menus et devient inaccessible au public ; elle reste modifiable ici.</p>
     <Async state={st}>{(d) => <Table rows={d} cols={[{ label: 'Page', render: (p) => <b>{p.title}</b> }, { label: 'Adresse', render: (p) => <code>/p/{p.slug}</code> }, { label: 'Menu', render: (p) => p.menu_group ?? '-' }, { label: 'Visibilité', render: (p) => p.hidden ? <Badge kind="err">Masquée</Badge> : <Badge kind="ok">Visible</Badge> }, { label: 'Mise à jour', render: (p) => fmtDate(p.updated_at) },
       { label: '', actions: true, render: (p) => <div className="row"><Btn small kind="secondary" onClick={async () => setEdit(await api.get(`/admin/pages/${p.id}`))}>Modifier</Btn>{can('page.hide') && (p.hidden ? <Btn small onClick={async () => { await api.post(`/admin/pages/${p.id}/hide`, { hidden: false }).catch((e) => toast(e.message, 'err')); st.reload(); }}>Rendre visible</Btn> : <Btn small kind="secondary" onClick={() => setHide(p)}>Masquer</Btn>)}</div> }]} />}</Async>
     {edit && <PageEditor p={edit} onClose={() => { setEdit(null); st.reload(); }} />}

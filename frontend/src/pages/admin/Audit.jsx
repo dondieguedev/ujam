@@ -1,8 +1,10 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { Async, Input, Pager, Table, fmtDate, useAsync } from '../../ui.jsx';
 
 export default function Audit() {
+  const { l } = useLang();
   const [f, setF] = useState({ action: '', actor: '' }), [off, setOff] = useState(0);
   const st = useAsync(() => api.get('/admin/audit' + qs({ ...f, limit: 30, offset: off })), [f.action, f.actor, off]);
   return <><h1>Journal d’audit</h1><p className="soft">Journal inaltérable : aucune ligne ne peut être modifiée ni supprimée, y compris par le super-administrateur.</p>

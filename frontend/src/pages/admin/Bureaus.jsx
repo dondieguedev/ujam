@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -8,10 +9,11 @@ import { TerritoryPicker } from '../../shared.jsx';
 const LV = { coordination: 'Coordination', national: 'National', departmental: 'Départemental', communal: 'Communal', territorial: 'Territorial' };
 
 export default function Bureaus() {
+  const { l } = useLang();
   const { can } = useAuth();
   const [level, setLevel] = useState(''), [sel, setSel] = useState(null), [creating, setCreating] = useState(false);
   const st = useAsync(() => api.get('/admin/bureaus' + qs({ level })), [level]);
-  return <><h1>Bureaux et mandats</h1>
+  return <><h1>{l('Bureaux et mandats', 'Bureaus & mandates')}</h1>
     <div className="filters">
       <Select label="Niveau" value={level} onChange={(e) => setLevel(e.target.value)} placeholder="Tous les niveaux" options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
       {can('bureau.manage') && <div><Btn onClick={() => setCreating(true)}>Créer un bureau</Btn></div>}

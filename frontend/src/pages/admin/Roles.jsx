@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -6,6 +7,7 @@ import { MemberPicker, ReasonModal } from '../../admin.jsx';
 import { TerritoryPicker } from '../../shared.jsx';
 
 export default function Roles() {
+  const { l } = useLang();
   const { user } = useAuth(); const toast = useToast();
   const cat = useAsync(() => api.get('/admin/roles/catalog'), []);
   const list = useAsync(() => api.get('/admin/roles'), []);

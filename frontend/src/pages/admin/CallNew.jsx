@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api.js';
@@ -21,6 +22,7 @@ const STEPS = ['Nature et périmètre', 'Postes', 'Pièces et conditions', 'Frai
 const slug = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'champ';
 
 export default function CallNew() {
+  const { l } = useLang();
   const nav = useNavigate();
   const toast = useToast();
   const countries = useAsync(() => api.get('/admin/countries'), []);

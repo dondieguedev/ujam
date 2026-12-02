@@ -1,9 +1,11 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, fileUrl } from '../../api.js';
 import { Alert, Async, Badge, Btn, Card, Check, Input, Modal, Select, Table, useAsync, useToast } from '../../ui.jsx';
 import { uploadImage } from '../../admin.jsx';
 
 export default function HeroesAdmin() {
+  const { l } = useLang();
   const toast = useToast();
   const st = useAsync(() => api.get('/admin/heroes'), []);
   const countries = useAsync(() => api.get('/admin/countries'), []);
@@ -51,7 +53,7 @@ export default function HeroesAdmin() {
 
   return <>
     <div className="row between">
-      <h1>Visuels d'ouverture</h1>
+      <h1>{l('Visuels d'ouverture', 'Opening visuals')}</h1>
       <Btn kind="strong" onClick={() => { setEdit({ title: '', subtitle: '', image_url: '', link_label: '', link_url: '', sort: 0, active: true, country_id: '' }); setErr(''); }}>Ajouter un visuel</Btn>
     </div>
     <p className="soft">Chaque pays peut avoir ses propres visuels ; à défaut, ceux de l'UJAM (international) s'affichent. Format conseillé : 1600 × 900 px, moins de 500 Ko.</p>

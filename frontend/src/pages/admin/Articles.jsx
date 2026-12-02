@@ -1,3 +1,4 @@
+import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, fileUrl, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
@@ -6,13 +7,14 @@ import { RichText, uploadImage } from '../../admin.jsx';
 
 const CATS = [['actualite', 'Actualité'], ['communique', 'Communiqué'], ['compte_rendu', 'Compte rendu'], ['discours', 'Discours et interviews'], ['point_presse', 'Point de presse']];
 export default function Articles() {
+  const { l } = useLang();
   const { can } = useAuth(); const toast = useToast();
   const [status, setStatus] = useState(''), [edit, setEdit] = useState(null);
   const st = useAsync(() => api.get('/admin/articles' + qs({ status })), [status]);
   const countries = useAsync(() => api.get('/admin/countries'), []);
   const open = async (id) => setEdit(id ? await api.get(`/admin/articles/${id}`) : { title: '', category: 'actualite', excerpt: '', body: '', image_url: '', country_id: '' });
   const setSt = async (id, status) => { try { await api.post(`/admin/articles/${id}/status`, { status }); toast('Statut mis à jour'); st.reload(); } catch (e) { toast(e.message, 'err'); } };
-  return <><div className="row between"><h1>Articles</h1><Btn kind="strong" onClick={() => open(null)}>Nouvel article</Btn></div>
+  return <><div className="row between"><h1>{l('Articles', 'Articles')}</h1><Btn kind="strong" onClick={() => open(null)}>Nouvel article</Btn></div>
     <div style={{ maxWidth: 320 }}><Select label="Statut" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Tous" options={[['draft', 'Brouillons'], ['review', 'En relecture'], ['published', 'Publiés'], ['archived', 'Archivés']].map(([value, label]) => ({ value, label }))} /></div>
     <Async state={st} empty="Aucun article.">{(d) => <Table rows={d} cols={[{ label: 'Titre', render: (a) => <b>{a.title}</b> }, { label: 'Rubrique', render: (a) => CATS.find((c) => c[0] === a.category)?.[1] }, { label: 'Statut', render: (a) => <StatusBadge s={a.status} /> }, { label: 'Auteur', key: 'author' }, { label: 'Mis à jour', render: (a) => fmtDate(a.updated_at) },
       { label: '', actions: true, render: (a) => <div className="row"><Btn small kind="secondary" onClick={() => open(a.id)}>Modifier</Btn>{a.status === 'draft' && <Btn small kind="secondary" onClick={() => setSt(a.id, 'review')}>Soumettre</Btn>}{['draft', 'review'].includes(a.status) && can('content.publish') && <Btn small onClick={() => setSt(a.id, 'published')}>Publier</Btn>}{a.status === 'published' && can('content.publish') && <Btn small kind="secondary" onClick={() => setSt(a.id, 'archived')}>Archiver</Btn>}</div> }]} />}</Async>

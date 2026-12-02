@@ -179,7 +179,7 @@ export async function receiptPdf({ receipt, paidAt, payer, member, amount, curre
 }
 
 /* ════════════════════════════════════════════════════════════════════
-   CARTE DE MEMBRE — A6 paysage (420 x 297 pt), fond BLANC
+   CARTE DE MEMBRE - A6 paysage (420 x 297 pt), fond BLANC
 ════════════════════════════════════════════════════════════════════ */
 export async function memberCardPdf({
   firstName, lastName, sex, birthDate, birthPlace, nationality,
