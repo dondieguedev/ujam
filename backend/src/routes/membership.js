@@ -120,6 +120,7 @@ export function membershipRoutes(ctx, r) {
       verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
       photo:       photoBuffer,
       mandates,
+      frontendUrl: ctx.cfg.frontendUrl,
     }), `carte-${u.member_number}.pdf`);
   }));
 
