@@ -97,7 +97,7 @@ function mrzDate(d) {
 // Construit une ligne MRZ de longueur FIXE (len) :
 // UJ<NOM<<PRENOM<<<<<<<<PAYS<AAMMJJ
 function buildMrz({ lastName, firstName, country, expiry, len = 58 }) {
-  const prefix = 'UJ<';
+  const prefix = 'UJAM<';
   const tail = `<${mrzClean(country)}<${mrzDate(expiry)}`;
   const headMax = len - prefix.length - tail.length;
 
