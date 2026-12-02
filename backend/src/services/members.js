@@ -97,7 +97,7 @@ export function createMembers(ctx) {
       return { user, fee, reused: !!byEmail };
     },
     publicView(u) {
-      return { id: u.id, member_number: u.member_number, first_name: u.first_name, last_name: u.last_name, status: u.status, country_id: u.country_id, territory_id: u.territory_id, sex: u.sex, lang: u.lang, theme: u.theme, email: u.email, phone: u.phone, is_root: u.is_root, activated_at: u.activated_at, profession: u.profession, situation: u.situation, nationality: u.nationality, birth_date: u.birth_date, bio: u.bio, show_public: u.show_public, created_at: u.created_at };
+      return { id: u.id, member_number: u.member_number, first_name: u.first_name, last_name: u.last_name, status: u.status, country_id: u.country_id, territory_id: u.territory_id, sex: u.sex, lang: u.lang, theme: u.theme, email: u.email, phone: u.phone, is_root: u.is_root, activated_at: u.activated_at, profession: u.profession, situation: u.situation, nationality: u.nationality, birth_date: u.birth_date, birth_place: u.birth_place, bio: u.bio, show_public: u.show_public, created_at: u.created_at };
     },
     async search(actor, { q: term, status, countryId, territoryId, limit = 25, offset = 0 }) {
       const scope = await ctx.rbac.scopeFor(actor, 'users.view');

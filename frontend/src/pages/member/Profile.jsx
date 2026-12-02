@@ -12,6 +12,7 @@ export default function Profile() {
   const [f, setF] = useState({
     first_name: user.first_name ?? '', last_name: user.last_name ?? '',
     profession: user.profession ?? '', situation: user.situation ?? '',
+    birth_place: user.birth_place ?? '',
     bio: user.bio ?? '', show_public: !!user.show_public, lang: user.lang,
   });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export default function Profile() {
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
 
   const save = () => run(async () => {
-    await api.patch('/me', { ...f, profession: f.profession || null, situation: f.situation || null, bio: f.bio || null });
+    await api.patch('/me', { ...f, profession: f.profession || null, situation: f.situation || null, birth_place: f.birth_place || null, bio: f.bio || null });
     // Synchroniser la langue
     if (f.lang && f.lang !== i18n.resolvedLanguage) await i18n.changeLanguage(f.lang);
     await refresh();
@@ -50,6 +51,7 @@ export default function Profile() {
       <Input label={t('member.lastName')} value={f.last_name} onChange={set('last_name')} />
       <Input label={t('member.firstName')} value={f.first_name} onChange={set('first_name')} />
       <Input label={t('member.profession')} value={f.profession} onChange={set('profession')} />
+      <Input label={t('member.birthPlace')} value={f.birth_place} onChange={set('birth_place')} />
       <Select label={t('member.situation')} value={f.situation} onChange={set('situation')} placeholder="-" options={SITUATIONS} />
       <Select label={t('member.language')} value={f.lang} onChange={set('lang')} options={[{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }]} />
       <Field label={t('member.bio') + ' - ' + t('member.bioHint')}>{(id) => <textarea id={id} value={f.bio} onChange={set('bio')} maxLength={1000} />}</Field>

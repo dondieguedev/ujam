@@ -117,6 +117,7 @@
     "lastName": "Last name",
     "firstName": "First name(s)",
     "profession": "Profession",
+    "birthPlace": "Place of birth",
     "situation": "Situation",
     "language": "Language",
     "bio": "Biography",

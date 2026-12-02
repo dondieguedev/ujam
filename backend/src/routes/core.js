@@ -36,7 +36,7 @@ export function coreRoutes(ctx, r) {
   r.get('/me/session', wrap((req, res) => (req.user ? meHandler(req, res) : res.json({ user: null }))));
   r.patch('/me', wrap(async (req, res) => {
     const u = need(req);
-    const b = parse(z.object({ first_name: z.string().min(1).max(80).optional(), last_name: z.string().min(1).max(80).optional(), profession: z.string().max(120).nullable().optional(), situation: z.string().max(60).nullable().optional(), lang: z.enum(['fr', 'en', 'pt', 'ar', 'sw', 'mg']).optional(), theme: z.enum(['auto', 'light', 'dark']).optional(), show_public: z.boolean().optional(), bio: z.string().max(1000).nullable().optional() }), req.body);
+    const b = parse(z.object({ first_name: z.string().min(1).max(80).optional(), last_name: z.string().min(1).max(80).optional(), profession: z.string().max(120).nullable().optional(), situation: z.string().max(60).nullable().optional(), birth_place: z.string().max(200).nullable().optional(), lang: z.enum(['fr', 'en', 'pt', 'ar', 'sw', 'mg']).optional(), theme: z.enum(['auto', 'light', 'dark']).optional(), show_public: z.boolean().optional(), bio: z.string().max(1000).nullable().optional() }), req.body);
     const keys = Object.keys(b);
     if (keys.length) await ctx.db.query(`update users set ${keys.map((k, i) => `${k}=$${i + 2}`).join(', ')} where id=$1`, [u.id, ...keys.map((k) => b[k])]);
     res.json({ user: ctx.members.publicView(await ctx.members.byId(u.id)) });
