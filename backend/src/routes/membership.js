@@ -60,8 +60,16 @@ export function membershipRoutes(ctx, r) {
 
   /* ── Carte membre PDF ── */
   r.get('/me/card.pdf', wrap(async (req, res) => {
-    const u = need(req);
-    if (u.status !== 'active') throw forbidden('Carte disponible apres activation du compte');
+    // Si non connecté : rediriger vers la page de connexion du frontend
+    if (!req.user) {
+      const loginUrl = `${ctx.cfg.frontendUrl}/connexion?next=%2Fespace`;
+      return res.redirect(302, loginUrl);
+    }
+    const u = req.user;
+    if (u.status !== 'active') {
+      const redirectUrl = `${ctx.cfg.frontendUrl}/espace?erreur=carte-inactive`;
+      return res.redirect(302, redirectUrl);
+    }
 
     // Pays avec libellés officiels des niveaux territoriaux
     const c = u.country_id ? await ctx.geo.countryById(u.country_id) : null;
