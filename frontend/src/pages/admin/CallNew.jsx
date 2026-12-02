@@ -179,18 +179,29 @@ export default function CallNew() {
         {/* Filtre département */}
         {lvl >= 2 && <fieldset style={{ border: 0, padding: 0 }}>
           <legend className="label">Restreindre au(x) département(s) :</legend>
+          <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+            <Btn small kind="secondary" onClick={() => patch({ parentIds: t.filter((u) => u.level === 1).map((u) => u.id), comIds: [], territoryIds: [] })}>Tout sélectionner</Btn>
+            <Btn small kind="secondary" onClick={() => patch({ parentIds: [], comIds: [], territoryIds: [] })}>Tout désélectionner</Btn>
+          </div>
           {t.filter((u) => u.level === 1).map((u) => <Check key={u.id} label={u.name}
             checked={f.parentIds.includes(u.id)}
             onChange={() => patch({ parentIds: f.parentIds.includes(u.id) ? f.parentIds.filter((x) => x !== u.id) : [...f.parentIds, u.id], comIds: [], territoryIds: [] })} />)}
         </fieldset>}
 
         {/* Filtre commune (territorial seulement) */}
-        {lvl === 3 && f.parentIds.length > 0 && <fieldset style={{ border: 0, padding: 0 }}>
-          <legend className="label">Restreindre à la/aux commune(s) :</legend>
-          {t.filter((u) => u.level === 2 && f.parentIds.includes(u.parent_id)).map((u) => <Check key={u.id} label={u.name}
-            checked={(f.comIds ?? []).includes(u.id)}
-            onChange={() => { const c = f.comIds ?? []; patch({ comIds: c.includes(u.id) ? c.filter((x) => x !== u.id) : [...c, u.id], territoryIds: [] }); }} />)}
-        </fieldset>}
+        {lvl === 3 && f.parentIds.length > 0 && (() => {
+          const communes = t.filter((u) => u.level === 2 && f.parentIds.includes(u.parent_id));
+          return <fieldset style={{ border: 0, padding: 0 }}>
+            <legend className="label">Restreindre à la/aux commune(s) :</legend>
+            <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+              <Btn small kind="secondary" onClick={() => patch({ comIds: communes.map((u) => u.id), territoryIds: [] })}>Tout sélectionner</Btn>
+              <Btn small kind="secondary" onClick={() => patch({ comIds: [], territoryIds: [] })}>Tout désélectionner</Btn>
+            </div>
+            {communes.map((u) => <Check key={u.id} label={u.name}
+              checked={(f.comIds ?? []).includes(u.id)}
+              onChange={() => { const c = f.comIds ?? []; patch({ comIds: c.includes(u.id) ? c.filter((x) => x !== u.id) : [...c, u.id], territoryIds: [] }); }} />)}
+          </fieldset>;
+        })()}
 
         {/* Unités finales */}
         <fieldset style={{ border: 0, padding: 0 }}>
@@ -198,6 +209,10 @@ export default function CallNew() {
             {['', 'Départements', 'Communes', 'Arrondissements'][lvl]} -&nbsp;
             {f.territoryIds.length ? `${f.territoryIds.length} sélectionné(e)(s)` : 'tous/toutes si aucun(e) coché(e)'}
           </legend>
+          <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+            <Btn small kind="secondary" onClick={() => patch({ territoryIds: units.map((u) => u.id) })}>Tout sélectionner</Btn>
+            <Btn small kind="secondary" onClick={() => patch({ territoryIds: [] })}>Tout désélectionner</Btn>
+          </div>
           {units.slice(0, 150).map((u) => <Check key={u.id} label={u.name}
             checked={f.territoryIds.includes(u.id)}
             onChange={() => toggle('territoryIds', u.id)} />)}
