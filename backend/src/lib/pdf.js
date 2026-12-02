@@ -143,9 +143,12 @@ export async function memberCardPdf({
 
   const FLAG_W = 68, FLAG_H = 44;
   if (flagBuf) {
-    const FY = (HDR_H - FLAG_H) / 2;
+    const FY = (HDR_H - FLAG_H) / 2 - 6;
     doc.image(flagBuf, W - FLAG_W - 10, FY, { width: FLAG_W, height: FLAG_H });
     doc.rect(W - FLAG_W - 10, FY, FLAG_W, FLAG_H).lineWidth(0.5).strokeColor(C.ligne).stroke();
+    // "République du [Pays]" sous le drapeau
+    doc.fillColor(C.nuit).font('Helvetica').fontSize(5.5)
+       .text(`R\u00e9publique du\n${country ?? ''}`, W - FLAG_W - 10, FY + FLAG_H + 2, { width: FLAG_W, align: 'center' });
   }
 
   const TX = LX + LOGO_SZ + 8;
@@ -254,8 +257,9 @@ export async function memberCardPdf({
   ];
 
   ROWS.forEach(([lLabel, lVal, rLabel, rVal], i) => {
-    // Centrer verticalement chaque ligne dans son espace ROW_H
-    const ry = BODY_Y + i * ROW_H + (ROW_H - 20) / 2;
+    // Pas fixe de 30pt → lignes plus serrées qu'avec ROW_H (~34.7)
+    const STEP = 30;
+    const ry = BODY_Y + 10 + i * STEP;
 
     // Sous-colonne GAUCHE
     doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
@@ -287,12 +291,24 @@ export async function memberCardPdf({
   doc.fillColor(C.gris).font('Helvetica').fontSize(6)
      .text('Scanner pour v\u00e9rifier', QR_X, QR_Y + QR_S + 3, { width: QR_S, align: 'center' });
 
-  // Badge MEMBRE ACTIF / INACTIF en bas de col3
+  // Badge MEMBRE ACTIF / INACTIF — centré dans l'espace vide sous le QR
   const isActive = status === 'active';
-  const badgeY = BODY_Y + BODY_H - 16;
-  doc.rect(QR_X, badgeY, QR_S, 14).fill(isActive ? C.bleu : '#8B0000');
+  const spaceBelow = BODY_H - (QR_Y - BODY_Y) - QR_S - 10; // espace disponible sous QR
+  const badgeH = 14;
+  const badgeY = QR_Y + QR_S + 10 + (spaceBelow - badgeH) / 2;
+  doc.rect(QR_X, badgeY, QR_S, badgeH).fill(isActive ? C.bleu : '#8B0000');
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
      .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', QR_X, badgeY + 3.5, { width: QR_S, align: 'center' });
+
+  // Date d'expiration (fin du premier mandat actif) — bas de col3
+  const firstMandate = mandates.find((m) => m.end_date);
+  const expY = BODY_Y + BODY_H - 20;
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(6.5)
+     .text('Date d\u2019expiration :', QR_X, expY, { width: QR_S });
+  if (firstMandate) {
+    doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(8)
+       .text(fmtDateShort(firstMandate.end_date), QR_X, expY + 9, { width: QR_S });
+  }
 
   // ══════════════════════════════════════════════
   //  PIED (fond bleu UJAM)
