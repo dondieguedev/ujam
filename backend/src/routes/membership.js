@@ -57,11 +57,10 @@ export function membershipRoutes(ctx, r) {
   }));
   r.post('/me/adhesion/renew', wrap(async (req, res) => { const p = await ctx.payments.ensureAdhesionPayment(need(req).id); res.json(await ctx.payments.summary(p.id)); }));
 
-  /* ── Carte membre PDF (avec photo si disponible) ── */
   r.get('/me/card.pdf', wrap(async (req, res) => {
     const u = need(req);
     if (u.status !== 'active') throw forbidden('La carte est disponible une fois l\'adhesion reglee');
-    const c = u.country_id ? await ctx.geo.countryById(u.country_id) : { name: 'UJAM International' };
+    const c = u.country_id ? await ctx.geo.countryById(u.country_id) : { name: 'UJAM International', iso2: null };
     let photoBuffer = null;
     if (u.photo_file_id) {
       try { const f = await ctx.files.read(u.photo_file_id); photoBuffer = f.buffer; } catch { /* pas de photo */ }
@@ -70,6 +69,7 @@ export function membershipRoutes(ctx, r) {
       name: `${u.first_name} ${u.last_name}`,
       number: u.member_number,
       country: c.name,
+      iso2: c.iso2 ?? null,
       since: u.activated_at,
       status: u.status,
       verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}`,
