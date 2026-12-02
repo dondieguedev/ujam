@@ -92,6 +92,17 @@ export function membershipRoutes(ctx, r) {
     const cardYear = new Date(u.activated_at ?? u.created_at).getFullYear();
     const cardNumber = `UJAM-CARD-${(u.member_number ?? '').replace('UJAM-', '')}-${cardYear}`;
 
+    // Mandats actifs du membre
+    const mandates = await ctx.db.query(
+      `SELECT p.title position, b.name bureau, m.end_date
+       FROM mandates m
+       JOIN positions p ON p.id = m.position_id
+       JOIN bureaus b ON b.id = m.bureau_id
+       WHERE m.user_id = $1 AND m.status = 'active'
+       ORDER BY b.level`,
+      [u.id]
+    );
+
     pdf(res, await memberCardPdf({
       firstName:   u.first_name ?? '',
       lastName:    u.last_name ?? '',
@@ -108,6 +119,7 @@ export function membershipRoutes(ctx, r) {
       status:      u.status,
       verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
       photo:       photoBuffer,
+      mandates,
     }), `carte-${u.member_number}.pdf`);
   }));
 

@@ -8,7 +8,7 @@ const C = {
   bleu:  '#0F5C6E',
   or:    '#C87A1C',
   rouge: '#CC0000',
-  gris:  '#888888',
+  gris:  '#666666',
   ligne: '#CCCCCC',
 };
 
@@ -78,94 +78,98 @@ export async function receiptPdf({ receipt, paidAt, payer, member, amount, curre
   return toBuffer(doc);
 }
 
-/* ════════════════════════════════════════════════════════════════════════════
-   CARTE DE MEMBRE — inspirée du CIP Bénin
-   Format A6 paysage (420 × 297 pt), fond BLANC, structure en colonnes
-════════════════════════════════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════════════════════════
+   CARTE DE MEMBRE — structure précise demandée
+   Format A6 paysage (420 × 297 pt), fond BLANC
+════════════════════════════════════════════════════════════════════ */
 export async function memberCardPdf({
   firstName, lastName, sex, birthDate, nationality,
   memberId, cardNumber,
   country, iso2,
   levelLabels,
   territory,
-  since, status, verifyUrl, photo,
+  since, status, verifyUrl,
+  photo, mandates = [],
 }) {
   const W = 420, H = 297;
   const doc = new PDFDocument({ size: [W, H], margin: 0 });
 
   const flagBuf = iso2 ? await fetchFlag(iso2) : null;
 
-  // ── Fond blanc total ──────────────────────────────────────────────────────
+  // Fond blanc total
   doc.rect(0, 0, W, H).fill('#FFFFFF');
 
-  // ════════════════════════════════════════════════════════════════════════
-  //  EN-TÊTE  (hauteur 72pt)
-  //  Structure CIP : logo gauche | titre centré | logo/drapeau droit
-  // ════════════════════════════════════════════════════════════════════════
-  const HDR_H = 72;
+  // ════════════════════════════════════════════════════
+  //  EN-TÊTE  (hauteur 68pt)
+  // ════════════════════════════════════════════════════
+  const HDR_H = 68;
 
-  // Logo UJAM (cercle noir + UJAM jaune) — gauche
-  const LOGO_D = 50;
-  const lx = 10, ly = (HDR_H - LOGO_D) / 2;
-  doc.circle(lx + LOGO_D / 2, ly + LOGO_D / 2, LOGO_D / 2).fill(C.nuit);
-  doc.fillColor(C.jaune).font('Helvetica-Bold').fontSize(13)
-     .text('UJAM', lx, ly + LOGO_D / 2 - 9, { width: LOGO_D, align: 'center' });
+  // Logo UJAM gauche — cercle noir avec UJAM en jaune
+  const LOGO_D = 52;
+  const LX = 10, LY = (HDR_H - LOGO_D) / 2;
+  doc.circle(LX + LOGO_D / 2, LY + LOGO_D / 2, LOGO_D / 2).fill(C.nuit);
+  doc.fillColor(C.jaune).font('Helvetica-Bold').fontSize(14)
+     .text('UJAM', LX, LY + LOGO_D / 2 - 10, { width: LOGO_D, align: 'center' });
 
-  // Drapeau du pays — droit (si disponible)
-  const FLAG_W = 68, FLAG_H = 42;
+  // Drapeau droite
+  const FLAG_W = 68, FLAG_H = 44;
   if (flagBuf) {
-    const fy = (HDR_H - FLAG_H) / 2;
-    doc.image(flagBuf, W - FLAG_W - 10, fy, { width: FLAG_W, height: FLAG_H });
-    doc.rect(W - FLAG_W - 10, fy, FLAG_W, FLAG_H).lineWidth(0.5).strokeColor(C.ligne).stroke();
+    const FY = (HDR_H - FLAG_H) / 2;
+    doc.image(flagBuf, W - FLAG_W - 10, FY, { width: FLAG_W, height: FLAG_H });
+    doc.rect(W - FLAG_W - 10, FY, FLAG_W, FLAG_H)
+       .lineWidth(0.5).strokeColor(C.ligne).stroke();
   }
 
   // Titre centré
-  const TX = lx + LOGO_D + 8;
+  const TX = LX + LOGO_D + 8;
   const TW = flagBuf ? W - TX - FLAG_W - 20 : W - TX - 10;
   doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(11)
-     .text('UNION DES JEUNES D\u2019AFRIQUE ET MADAGASCAR', TX, 12, { width: TW, align: 'center' });
-  // Filet tricolore sous le titre (couleurs drapeau si disponible, sinon or)
-  const fY = 32;
-  doc.rect(TX, fY, TW, 3).fill(flagBuf && iso2 === 'BJ' ? '#008751' : C.bleu);
+     .text('UNION DES JEUNES D\u2019AFRIQUE ET MADAGASCAR', TX, 10, { width: TW, align: 'center' });
+  doc.rect(TX + TW * 0.1, 28, TW * 0.8, 2).fill(C.bleu);
   doc.fillColor(C.nuit).font('Helvetica').fontSize(9)
-     .text('CARTE DE MEMBRE OFFICIELLE', TX, fY + 8, { width: TW, align: 'center' });
-  doc.fillColor(C.bleu).font('Helvetica').fontSize(7.5)
-     .text(`${country ?? 'International'} \u2022 Amour-Solidarit\u00e9-D\u00e9veloppement`, TX, fY + 20, { width: TW, align: 'center' });
+     .text('CARTE DE MEMBRE OFFICIELLE', TX, 34, { width: TW, align: 'center' });
+  doc.fillColor(C.bleu).font('Helvetica').fontSize(7)
+     .text('Amour \u2022 Solidarit\u00e9 \u2022 D\u00e9veloppement', TX, 48, { width: TW, align: 'center' });
 
-  // Bordure basse de l'en-tête
-  doc.rect(0, HDR_H, W, 1.5).fill(C.or);
-  doc.rect(0, HDR_H + 1.5, W, 1).fill(C.nuit);
+  // Bordure basse en-tête
+  doc.rect(0, HDR_H, W, 2).fill(C.or);
+  doc.rect(0, HDR_H + 2, W, 1).fill(C.nuit);
 
-  // ════════════════════════════════════════════════════════════════════════
-  //  BANDE N° (fond gris très clair) — comme le CIP "N°" en haut
-  // ════════════════════════════════════════════════════════════════════════
-  const NUM_Y = HDR_H + 2.5;
+  // ════════════════════════════════════════════════════
+  //  BANDE NUMÉROS (fond gris clair, hauteur 18pt)
+  // ════════════════════════════════════════════════════
+  const NUM_Y = HDR_H + 3;
   const NUM_H = 18;
-  doc.rect(0, NUM_Y, W, NUM_H).fill('#F5F5F5');
-  doc.rect(0, NUM_Y + NUM_H - 0.5, W, 0.5).fill(C.ligne);
+  doc.rect(0, NUM_Y, W, NUM_H).fill('#F0F0F0');
+  doc.rect(0, NUM_Y + NUM_H, W, 0.5).fill(C.ligne);
 
-  // N° de carte (gauche)
-  doc.fillColor(C.gris).font('Helvetica').fontSize(7).text('N\u00b0', 10, NUM_Y + 4);
-  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8)
-     .text(cardNumber ?? '-', 20, NUM_Y + 4, { width: 180 });
+  // N° carte — gauche
+  doc.fillColor(C.gris).font('Helvetica').fontSize(6.5)
+     .text('N\u00b0 ', 8, NUM_Y + 5, { continued: true });
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
+     .text(cardNumber ?? '-');
 
-  // N° d'identification UJAM (droite, en rouge comme CIP)
-  doc.fillColor(C.nuit).font('Helvetica').fontSize(7)
-     .text('N\u00b0 d\u2019identification UJAM :', W / 2, NUM_Y + 4, { width: 140 });
+  // N° identification — droite (en rouge, bien visible)
+  const idLabel = 'N\u00b0 d\u2019identification UJAM : ';
+  const idValue = memberId ?? '-';
+  // mesurer largeur label pour placer valeur juste après
+  const idLabelW = 110;
+  doc.fillColor(C.nuit).font('Helvetica').fontSize(6.5)
+     .text(idLabel, W / 2 - 10, NUM_Y + 5, { width: idLabelW });
   doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(8)
-     .text(memberId ?? '-', W / 2 + 142, NUM_Y + 4, { width: 120, align: 'right' });
+     .text(idValue, W / 2 - 10 + idLabelW, NUM_Y + 4, { width: W / 2 - 10 });
 
-  // ════════════════════════════════════════════════════════════════════════
-  //  CORPS — 3 colonnes : [photo] | [infos personnelles] | [QR code]
-  //  Fond BLANC — texte noir/gris comme le CIP
-  // ════════════════════════════════════════════════════════════════════════
-  const BODY_Y = NUM_Y + NUM_H;
-  const BODY_H = H - BODY_Y - 32; // 32pt pour le pied
+  // ════════════════════════════════════════════════════
+  //  CORPS (fond blanc) — 3 colonnes
+  // ════════════════════════════════════════════════════
+  const BODY_Y = NUM_Y + NUM_H + 1;
+  const FOOT_H = 30;
+  const BODY_H = H - BODY_Y - FOOT_H;
 
-  // Colonne 1 : Photo (largeur 90pt)
-  const COL1_W = 90;
-  const PH_X = 8, PH_Y = BODY_Y + 8;
-  const PH_W = 72, PH_H = 90;
+  // ── Colonne 1 : Photo + mandats (largeur 92pt) ────────
+  const COL1_W = 92;
+  const PH_X = 8, PH_Y = BODY_Y + 6;
+  const PH_W = 76, PH_H = 92;
 
   if (photo && photo.length > 0) {
     doc.save();
@@ -174,93 +178,137 @@ export async function memberCardPdf({
     doc.restore();
     doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.nuit).stroke();
   } else {
-    // Placeholder professionnel (rectangle gris clair avec silhouette)
-    doc.rect(PH_X, PH_Y, PH_W, PH_H).fill('#E8E8E8');
-    doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.gris).stroke();
+    doc.rect(PH_X, PH_Y, PH_W, PH_H).fill('#EBEBEB');
     doc.circle(PH_X + PH_W / 2, PH_Y + 32, 18).fill('#BBBBBB');
     doc.ellipse(PH_X + PH_W / 2, PH_Y + 76, 26, 18).fill('#BBBBBB');
+    doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.gris).stroke();
   }
 
-  // Ligne séparatrice verticale entre col1 et col2
+  // Mandats sous la photo
+  if (mandates.length > 0) {
+    let my = PH_Y + PH_H + 4;
+    doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
+    my += 2;
+    for (const m of mandates.slice(0, 3)) {
+      doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(6)
+         .text(m.position, PH_X, my, { width: PH_W });
+      doc.fillColor(C.gris).font('Helvetica').fontSize(5.5)
+         .text(m.bureau, PH_X, my + 7, { width: PH_W });
+      my += 16;
+    }
+  }
+
+  // Séparateur vertical col1/col2
   doc.rect(COL1_W, BODY_Y, 0.5, BODY_H).fill(C.ligne);
 
-  // Colonne 2 : Infos personnelles
+  // ── Colonne 2 : Infos personnelles ───────────────────
   const COL2_X = COL1_W + 8;
-  const QR_W = 80;
-  const COL2_W = W - COL2_X - QR_W - 16;
+  const QR_COL_W = 84;
+  const COL2_W = W - COL2_X - QR_COL_W - 14;
 
-  // Chaque champ : label en gris petit + valeur en noir
-  const field = (label, value, x, y, w) => {
-    doc.fillColor(C.gris).font('Helvetica').fontSize(7).text(label + ' :', x, y, { width: w });
-    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(9).text(value || '-', x + 2, y + 9, { width: w - 2 });
-    return y + 22;
+  // Fonction pour une ligne : "Label : Valeur" sur même ligne
+  const infoLine = (label, value, x, y, w) => {
+    doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+       .text(`${label} :`, x, y, { continued: true });
+    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+       .text(`  ${value || '-'}`);
+    return y + 13;
   };
 
-  let fy = BODY_Y + 6;
-  fy = field('Nom', (lastName ?? '').toUpperCase(), COL2_X, fy, COL2_W);
-  fy = field('Pr\u00e9nom(s)', firstName ?? '-', COL2_X, fy, COL2_W);
-  fy = field('Date de naissance', fmtDate(birthDate), COL2_X, fy, COL2_W);
-  fy = field('Sexe', fmtSex(sex), COL2_X, fy, COL2_W);
-  fy = field('Nationalit\u00e9', nationality ?? country ?? '-', COL2_X, fy, COL2_W);
-  fy = field('Membre depuis', since ? new Date(since).getFullYear().toString() : '-', COL2_X, fy, COL2_W);
-
-  // Ligne séparatrice
-  doc.rect(COL2_X, fy + 2, COL2_W + QR_W + 10, 0.5).fill(C.ligne);
-  fy += 6;
-
-  // Adresse de résidence avec libellés officiels du pays
-  doc.fillColor(C.nuit).font('Helvetica-BoldOblique').fontSize(8)
-     .text('Adresse de rattachement UJAM', COL2_X, fy);
-  doc.rect(COL2_X, fy + 10, COL2_W + QR_W + 6, 0.5).fill(C.ligne);
-  fy += 14;
-
+  let iy = BODY_Y + 6;
   const lbl = levelLabels ?? ['D\u00e9partement', 'Commune', 'Arrondissement'];
+
+  // Ligne 1 : Nom + Prénom sur même ligne
+  doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+     .text('Nom :', COL2_X, iy, { continued: true });
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(9)
+     .text(`  ${(lastName ?? '').toUpperCase()}`, { continued: true });
+  doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+     .text('   Pr\u00e9nom(s) :', { continued: true });
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(9)
+     .text(`  ${firstName ?? '-'}`);
+  iy += 14;
+
+  // Ligne 2 : Date de naissance
+  iy = infoLine('Date de naissance', fmtDate(birthDate), COL2_X, iy, COL2_W);
+
+  // Ligne 3 : Sexe
+  iy = infoLine('Sexe', fmtSex(sex), COL2_X, iy, COL2_W);
+
+  // Ligne 4 : Nationalité + Pays
+  doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+     .text('Nationalit\u00e9 :', COL2_X, iy, { continued: true });
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+     .text(`  ${nationality || country || '-'}`, { continued: true });
+  doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+     .text('   Pays :', { continued: true });
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+     .text(`  ${country || 'International'}`);
+  iy += 14;
+
+  // Ligne 5 : Département + Commune
   if (territory) {
-    doc.fillColor(C.nuit).font('Helvetica').fontSize(8)
-       .text(`${lbl[0] ?? 'D\u00e9p.'} : ${territory.level1 ?? '-'}   ${lbl[1] ?? 'Com.'} : ${territory.level2 ?? '-'}`, COL2_X + 2, fy, { width: COL2_W + 50 });
-    doc.fillColor(C.nuit).font('Helvetica').fontSize(8)
-       .text(`${lbl[2] ?? 'Arr.'} : ${territory.level3 ?? '-'}`, COL2_X + 2, fy + 12, { width: COL2_W + 50 });
+    doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+       .text(`${lbl[0]} :`, COL2_X, iy, { continued: true });
+    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+       .text(`  ${territory.level1 || '-'}`, { continued: true });
+    doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+       .text(`   ${lbl[1]} :`, { continued: true });
+    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+       .text(`  ${territory.level2 || '-'}`);
+    iy += 14;
+
+    // Ligne 6 : Arrondissement + Membre depuis
+    doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+       .text(`${lbl[2]} :`, COL2_X, iy, { continued: true });
+    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+       .text(`  ${territory.level3 || '-'}`, { continued: true });
+    doc.fillColor(C.gris).font('Helvetica').fontSize(7.5)
+       .text('   Membre depuis :', { continued: true });
+    doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(8.5)
+       .text(`  ${since ? new Date(since).getFullYear() : '-'}`);
+    iy += 14;
   } else {
-    doc.fillColor(C.nuit).font('Helvetica').fontSize(8)
-       .text(`Pays : ${country ?? 'International'}`, COL2_X + 2, fy, { width: COL2_W + 50 });
+    iy = infoLine('Membre depuis', since ? new Date(since).getFullYear().toString() : '-', COL2_X, iy, COL2_W);
   }
 
-  // Ligne séparatrice verticale entre col2 et col3
-  doc.rect(W - QR_W - 12, BODY_Y, 0.5, BODY_H).fill(C.ligne);
+  // Statut
+  const isActive = status === 'active';
+  iy += 4;
+  doc.rect(COL2_X, iy, 88, 13).fill(isActive ? C.bleu : '#8B0000');
+  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
+     .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', COL2_X, iy + 3, { width: 88, align: 'center' });
 
-  // Colonne 3 : QR Code
-  const QR_X = W - QR_W - 10;
-  const QR_Y = BODY_Y + 8;
+  // Séparateur vertical col2/col3
+  doc.rect(W - QR_COL_W - 12, BODY_Y, 0.5, BODY_H).fill(C.ligne);
+
+  // ── Colonne 3 : QR Code ───────────────────────────────
+  const QR_X = W - QR_COL_W - 8;
+  const QR_S = 78;
+  const QR_Y = BODY_Y + 6;
   const qr = await QRCode.toBuffer(verifyUrl, {
     margin: 1, width: 200,
     color: { dark: '#000000', light: '#FFFFFF' },
   });
-  doc.image(qr, QR_X, QR_Y, { width: QR_W });
-  doc.rect(QR_X, QR_Y, QR_W, QR_W).lineWidth(0.5).strokeColor(C.ligne).stroke();
+  doc.image(qr, QR_X, QR_Y, { width: QR_S });
+  doc.rect(QR_X, QR_Y, QR_S, QR_S).lineWidth(0.5).strokeColor(C.ligne).stroke();
   doc.fillColor(C.gris).font('Helvetica').fontSize(5.5)
-     .text('Scanner pour v\u00e9rifier', QR_X, QR_Y + QR_W + 4, { width: QR_W, align: 'center' });
+     .text('Scanner pour v\u00e9rifier', QR_X, QR_Y + QR_S + 3, { width: QR_S, align: 'center' });
 
-  // Statut (bas colonne 3)
-  const isActive = status === 'active';
-  const badgeY = BODY_Y + BODY_H - 16;
-  doc.rect(QR_X, badgeY, QR_W, 13).fill(isActive ? C.bleu : '#8B0000');
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(6.5)
-     .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', QR_X, badgeY + 3, { width: QR_W, align: 'center' });
-
-  // ════════════════════════════════════════════════════════════════════════
-  //  PIED — fond bleu UJAM avec filet or, N° membre + "UJAM" à droite
-  // ════════════════════════════════════════════════════════════════════════
-  const FOOT_Y = H - 32;
-  doc.rect(0, FOOT_Y, W, 32).fill(C.bleu);
+  // ════════════════════════════════════════════════════
+  //  PIED (fond bleu UJAM + filet or)
+  // ════════════════════════════════════════════════════
+  const FOOT_Y = H - FOOT_H;
+  doc.rect(0, FOOT_Y, W, FOOT_H).fill(C.bleu);
   doc.rect(0, FOOT_Y, W, 2).fill(C.or);
 
-  // Texte UJAM à droite (comme "ANIP" sur le CIP)
-  doc.fillColor(C.jaune).font('Helvetica-Bold').fontSize(14)
-     .text('UJAM', W - 55, FOOT_Y + 8, { width: 46, align: 'right' });
+  // Gauche : TITULAIRE + N° membre
+  doc.fillColor('#9FD6E3').font('Helvetica').fontSize(6).text('TITULAIRE', 10, FOOT_Y + 4);
+  doc.fillColor('#FFFFFF').font('Courier-Bold').fontSize(9).text(memberId ?? '-', 10, FOOT_Y + 14);
 
-  // N° d'identification (gauche)
-  doc.fillColor('#9FD6E3').font('Helvetica').fontSize(6.5).text('TITULAIRE', 10, FOOT_Y + 6);
-  doc.fillColor('#FFFFFF').font('Courier-Bold').fontSize(9).text(memberId ?? '-', 10, FOOT_Y + 17);
+  // Droite : UJAM
+  doc.fillColor(C.jaune).font('Helvetica-Bold').fontSize(16)
+     .text('UJAM', W - 54, FOOT_Y + 7, { width: 46, align: 'right' });
 
   return toBuffer(doc);
 }
