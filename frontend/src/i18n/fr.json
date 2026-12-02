@@ -159,7 +159,62 @@
     "closed": "Fermé",
     "international": "International"
   },
-  "errors": {
+  "countries": {
+    "title": "Les pays de l'UJAM",
+    "intro": "L'Union est présente dans les pays ouverts ci-dessous. Chaque pays dispose de son bureau national, de ses territoires et de ses arrondissements.",
+    "open": "Pays ouverts",
+    "comingSoon": "Prochainement",
+    "noOpen": "Aucun pays n'est encore ouvert à l'adhésion.",
+    "members": "membre(s)",
+    "fee": "Droits d'adhésion :",
+    "discover": "Découvrir",
+    "join": "Adhérer"
+  },
+  "calls": {
+    "title": "Appels à candidature",
+    "noOpen": "Aucun appel ouvert pour le moment.",
+    "closingOn": "Clôture le",
+    "details": "Voir les détails",
+    "apply": "Postuler",
+    "typeA": "Poste dans un bureau",
+    "typeB": "Fonction hors bureau",
+    "open": "Ouvert",
+    "closed": "Fermé"
+  },
+  "news": {
+    "title": "Actualités",
+    "noNews": "Aucune actualité publiée pour le moment.",
+    "allCategories": "Toutes",
+    "readMore": "Lire l'article →"
+  },
+  "login": {
+    "title": "Connexion",
+    "subtitle": "Connectez-vous avec votre email ou numéro WhatsApp",
+    "emailOrPhone": "Email ou numéro WhatsApp",
+    "sendCode": "Recevoir un code",
+    "codeLabel": "Code reçu par email ou WhatsApp",
+    "verify": "Vérifier",
+    "or": "ou",
+    "continueGoogle": "Continuer avec Google",
+    "continueApple": "Continuer avec Apple"
+  },
+  "contact": {
+    "title": "Écrire au Leadership",
+    "name": "Nom",
+    "email": "Email",
+    "subject": "Sujet",
+    "message": "Message",
+    "send": "Envoyer",
+    "success": "Votre message a été envoyé."
+  },
+  "institutions": {
+    "title": "Nos institutions",
+    "noInstitutions": "Aucune institution pour le moment."
+  },
+  "page": {
+    "notFound": "Cette page n'existe pas ou n'est plus disponible.",
+    "goBack": "Retour à l'accueil"
+  }
     "unauthorized": "Connexion requise",
     "forbidden": "Accès refusé",
     "notFound": "Page introuvable",

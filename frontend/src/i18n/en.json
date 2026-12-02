@@ -159,7 +159,62 @@
     "closed": "Closed",
     "international": "International"
   },
-  "errors": {
+  "countries": {
+    "title": "UJAM Countries",
+    "intro": "The Union is present in the open countries below. Each country has its national bureau, territories and districts.",
+    "open": "Open countries",
+    "comingSoon": "Coming soon",
+    "noOpen": "No country is open for membership yet.",
+    "members": "member(s)",
+    "fee": "Membership fee:",
+    "discover": "Discover",
+    "join": "Join"
+  },
+  "calls": {
+    "title": "Calls for applications",
+    "noOpen": "No open calls at the moment.",
+    "closingOn": "Closing on",
+    "details": "View details",
+    "apply": "Apply",
+    "typeA": "Bureau position",
+    "typeB": "External function",
+    "open": "Open",
+    "closed": "Closed"
+  },
+  "news": {
+    "title": "News",
+    "noNews": "No news published yet.",
+    "allCategories": "All",
+    "readMore": "Read article →"
+  },
+  "login": {
+    "title": "Login",
+    "subtitle": "Sign in with your email or WhatsApp number",
+    "emailOrPhone": "Email or WhatsApp number",
+    "sendCode": "Receive a code",
+    "codeLabel": "Code received by email or WhatsApp",
+    "verify": "Verify",
+    "or": "or",
+    "continueGoogle": "Continue with Google",
+    "continueApple": "Continue with Apple"
+  },
+  "contact": {
+    "title": "Write to the Leadership",
+    "name": "Name",
+    "email": "Email",
+    "subject": "Subject",
+    "message": "Message",
+    "send": "Send",
+    "success": "Your message has been sent."
+  },
+  "institutions": {
+    "title": "Our institutions",
+    "noInstitutions": "No institutions yet."
+  },
+  "page": {
+    "notFound": "This page does not exist or is no longer available.",
+    "goBack": "Back to home"
+  }
     "unauthorized": "Login required",
     "forbidden": "Access denied",
     "notFound": "Page not found",
