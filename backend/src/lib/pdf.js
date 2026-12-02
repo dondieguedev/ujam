@@ -44,8 +44,9 @@ async function fetchFlag(iso2) {
 let _logoCache = null;
 async function fetchLogo(frontendUrl) {
   if (_logoCache) return _logoCache;
+  if (!frontendUrl) return null;
   try {
-    const url = `${(frontendUrl || 'https://ujam.vercel.app').replace(/\/$/, '')}/logo.png`;
+    const url = `${frontendUrl.replace(/\/$/, '')}/logo.png`;
     _logoCache = await fetchBuffer(url);
     return _logoCache;
   } catch { return null; }
