@@ -43,7 +43,7 @@ export async function receiptPdf({ receipt, paidAt, payer, member, amount, curre
 }
 
 /* ─── Carte de membre (format CB 85.6 × 54 mm → 340 × 215 pt) ─── */
-export async function memberCardPdf({ name, number, country, since, verifyUrl, status }) {
+export async function memberCardPdf({ name, number, country, since, verifyUrl, status, photo }) {
   const W = 340, H = 215;
   const doc = new PDFDocument({ size: [W, H], margin: 0 });
 
@@ -70,41 +70,64 @@ export async function memberCardPdf({ name, number, country, since, verifyUrl, s
   // Bande laterale gauche Or Etoile
   doc.rect(0, 47, 4, H - 47).fill(C.or);
 
+  // Photo de profil (si disponible) — cercle en haut à gauche de la zone contenu
+  const hasPhoto = photo && photo.length > 0;
+  const photoSize = 56;
+  const photoX = 12;
+  const photoY = 52;
+  const textX = hasPhoto ? photoX + photoSize + 10 : 16;
+
+  if (hasPhoto) {
+    // Fond blanc circulaire pour la photo
+    doc.save();
+    doc.circle(photoX + photoSize / 2, photoY + photoSize / 2, photoSize / 2).clip();
+    doc.image(photo, photoX, photoY, { width: photoSize, height: photoSize, cover: [photoSize, photoSize] });
+    doc.restore();
+    // Bordure dorée
+    doc.circle(photoX + photoSize / 2, photoY + photoSize / 2, photoSize / 2)
+       .lineWidth(1.5).strokeColor(C.or).stroke();
+  }
+
   // Nom du membre
   const parts = name.trim().split(' ');
   const lastName = (parts.length > 1 ? parts.slice(0, -1).join(' ') : name).toUpperCase();
   const firstName = parts.length > 1 ? parts[parts.length - 1] : '';
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(13)
-     .text(lastName, 16, 58, { width: 190 });
+  const nameWidth = hasPhoto ? W - textX - 100 : 190;
+
+  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(hasPhoto ? 11 : 13)
+     .text(lastName, textX, hasPhoto ? 56 : 58, { width: nameWidth });
   if (firstName) {
-    doc.fillColor('#9FD6E3').font('Helvetica').fontSize(10)
-       .text(firstName, 16, 76, { width: 190 });
+    doc.fillColor('#9FD6E3').font('Helvetica').fontSize(hasPhoto ? 9 : 10)
+       .text(firstName, textX, hasPhoto ? 72 : 76, { width: nameWidth });
   }
 
   // Pays
-  doc.fillColor('#BDA57B').font('Helvetica').fontSize(7).text('PAYS', 16, 100);
+  const paysY = hasPhoto ? 90 : 100;
+  doc.fillColor('#BDA57B').font('Helvetica').fontSize(7).text('PAYS', textX, paysY);
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9)
-     .text(country || 'International', 16, 110, { width: 155 });
+     .text(country || 'International', textX, paysY + 10, { width: nameWidth });
 
   // Annee d'adhesion
+  const sinceY = hasPhoto ? 112 : 130;
   if (since) {
-    doc.fillColor('#BDA57B').font('Helvetica').fontSize(7).text('MEMBRE DEPUIS', 16, 130);
+    doc.fillColor('#BDA57B').font('Helvetica').fontSize(7).text('MEMBRE DEPUIS', textX, sinceY);
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9)
-       .text(new Date(since).getFullYear().toString(), 16, 140);
+       .text(new Date(since).getFullYear().toString(), textX, sinceY + 10);
   }
 
   // Badge statut
+  const badgeY = hasPhoto ? 130 : 156;
   const isActive = status === 'active';
-  doc.rect(16, 156, 90, 15).fill(isActive ? C.bleu : '#A01818');
+  doc.rect(textX, badgeY, 90, 15).fill(isActive ? C.bleu : '#A01818');
   doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
-     .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', 16, 160, { width: 90, align: 'center' });
+     .text(isActive ? 'MEMBRE ACTIF' : 'INACTIF', textX, badgeY + 4, { width: 90, align: 'center' });
 
   // Zone bleue bas pour le numero
   doc.rect(0, H - 30, W, 30).fill(C.bleu);
   doc.fillColor(C.jaune).font('Courier-Bold').fontSize(10)
      .text(number, 10, H - 20);
   doc.fillColor('#9FD6E3').font('Helvetica').fontSize(7)
-     .text("N\u00b0 DE MEMBRE", W - 95, H - 20, { width: 85, align: 'right' });
+     .text('N\u00b0 DE MEMBRE', W - 95, H - 20, { width: 85, align: 'right' });
 
   // QR Code
   const qr = await QRCode.toBuffer(verifyUrl, {

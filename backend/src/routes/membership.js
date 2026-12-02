@@ -11,17 +11,16 @@ export function membershipRoutes(ctx, r) {
   const step = (req) => ctx.auth.requireStepUp(req.session);
   const pdf = (res, buf, name) => res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"` }).send(buf);
 
-  /* ============ Adhésion (création du compte prospect) ============ */
+  /* ============ Adhesion (creation du compte prospect) ============ */
   r.post('/adhesions', wrap(async (req, res) => {
     await ctx.auth.rl(`adh:ip:${req.ip}`, 10, 3600);
     const b = parse(z.object({
       firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), sex: z.enum(['F', 'M', 'X']), birthDate: dateS,
-      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6, 'Le numéro WhatsApp est obligatoire').max(30),
+      nationality: z.string().trim().max(80).optional(), email: emailS, phone: z.string().trim().min(6, 'Le numero WhatsApp est obligatoire').max(30),
       profession: z.string().trim().max(120).optional(), situation: z.string().trim().max(60).optional(), idDocNumber: z.string().trim().max(60).optional(),
-      territoryId: uuidS, consent: z.literal(true, { message: 'Vous devez accepter les statuts et le traitement de vos données' }),
+      territoryId: uuidS, consent: z.literal(true, { message: 'Vous devez accepter les statuts et le traitement de vos donnees' }),
     }), req.body);
     const { user, fee } = await ctx.members.startAdhesion(b, { ip: req.ip });
-    // Envoyer aussi le code WhatsApp en parallèle (l'email est envoyé par startAdhesion)
     if (user.phone) {
       await ctx.auth.requestOtp({ identifier: user.phone, purpose: 'verify', userId: user.id, ip: req.ip }).catch(() => {});
     }
@@ -58,19 +57,41 @@ export function membershipRoutes(ctx, r) {
   }));
   r.post('/me/adhesion/renew', wrap(async (req, res) => { const p = await ctx.payments.ensureAdhesionPayment(need(req).id); res.json(await ctx.payments.summary(p.id)); }));
 
+  /* ── Carte membre PDF (avec photo si disponible) ── */
   r.get('/me/card.pdf', wrap(async (req, res) => {
     const u = need(req);
-    if (u.status !== 'active') throw forbidden('La carte est disponible une fois l’adhésion réglée');
+    if (u.status !== 'active') throw forbidden('La carte est disponible une fois l\'adhesion reglee');
     const c = u.country_id ? await ctx.geo.countryById(u.country_id) : { name: 'UJAM International' };
-    pdf(res, await memberCardPdf({ name: `${u.first_name} ${u.last_name}`, number: u.member_number, country: c.name, since: u.activated_at, status: u.status, verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}` }), `carte-${u.member_number}.pdf`);
+    let photoBuffer = null;
+    if (u.photo_file_id) {
+      try { const f = await ctx.files.read(u.photo_file_id); photoBuffer = f.buffer; } catch { /* pas de photo */ }
+    }
+    pdf(res, await memberCardPdf({
+      name: `${u.first_name} ${u.last_name}`,
+      number: u.member_number,
+      country: c.name,
+      since: u.activated_at,
+      status: u.status,
+      verifyUrl: `${ctx.cfg.appUrl}/verification/${u.member_number}`,
+      photo: photoBuffer,
+    }), `carte-${u.member_number}.pdf`);
   }));
+
+  /* ── Photo de profil (pour affichage dashboard) ── */
+  r.get('/me/photo', wrap(async (req, res) => {
+    const u = need(req);
+    if (!u.photo_file_id) throw notFound('Aucune photo de profil');
+    const f = await ctx.files.read(u.photo_file_id);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600' }).send(f.buffer);
+  }));
+
   r.get('/public/verify/:number', wrap(async (req, res) => {
-    const u = await ctx.db.one(`select u.first_name, u.last_name, u.status, u.activated_at, c.name country from users u join countries c on c.id=u.country_id where u.member_number=$1`, [req.params.number]);
+    const u = await ctx.db.one('select u.first_name, u.last_name, u.status, u.activated_at, c.name country from users u join countries c on c.id=u.country_id where u.member_number=$1', [req.params.number]);
     if (!u) return res.json({ valid: false });
     res.json({ valid: u.status === 'active', status: u.status, name: `${u.first_name} ${u.last_name?.[0] ?? ''}.`, country: u.country, since: u.activated_at });
   }));
 
-  /* ============ Paiement par lien sécurisé (sans compte) ============ */
+  /* ============ Paiement par lien securise (sans compte) ============ */
   r.get('/pay/:token', wrap(async (req, res) => res.json(await ctx.payments.openLink(req.params.token))));
   r.post('/pay/:token/verify', wrap(async (req, res) => {
     await ctx.auth.rl(`pay:ip:${req.ip}`, 30, 3600);
@@ -95,7 +116,6 @@ export function membershipRoutes(ctx, r) {
     await ctx.payments.submitProof(id, { fileId: f.id, reference: req.body.reference, note: req.body.note });
     res.status(201).json({ status: 'proof_submitted' });
   }));
-  // retour du prestataire : l'état est relu côté serveur (le paramètre de retour n'est jamais cru)
   r.get('/public/payments/:id/state', wrap(async (req, res) => {
     await ctx.payments.refresh(req.params.id).catch(() => {});
     const p = await ctx.payments.get(req.params.id);
@@ -106,7 +126,7 @@ export function membershipRoutes(ctx, r) {
   r.post('/dev/mock-pay/:id', wrap(async (req, res) => {
     if (!ctx.cfg.paymentMock) throw notFound();
     const b = parse(z.object({ outcome: z.enum(['approved', 'declined']).default('approved') }), req.body);
-    await ctx.db.query(`update payments set meta = meta || $2::jsonb where id=$1 and provider='mock'`, [req.params.id, JSON.stringify({ mock_status: b.outcome })]);
+    await ctx.db.query('update payments set meta = meta || $2::jsonb where id=$1 and provider=\'mock\'', [req.params.id, JSON.stringify({ mock_status: b.outcome })]);
     await ctx.payments.refresh(req.params.id);
     res.json(await ctx.payments.summary(req.params.id));
   }));
@@ -135,8 +155,7 @@ export function membershipRoutes(ctx, r) {
     if (q.purpose) where.push(`pay.purpose=${p(q.purpose)}`);
     if (q.countryId) where.push(`pay.country_id=${p(q.countryId)}`);
     if (q.q) { const t = p(`%${q.q.toLowerCase()}%`); where.push(`(lower(pay.payer_name) like ${t} or lower(u.member_number) like ${t} or lower(pay.receipt_number) like ${t})`); }
-    const rows = await ctx.db.query(`select pay.id, pay.purpose, pay.amount, pay.currency, pay.status, pay.provider, pay.created_at, pay.paid_at, pay.receipt_number, pay.payer_name, pay.country_id, u.member_number, (select count(*)::int from payment_proofs pp where pp.payment_id=pay.id and pp.status='pending') pending_proofs
-      from payments pay left join users u on u.id=pay.user_id where ${where.join(' and ')} order by pay.created_at desc limit ${p(Math.min(q.limit, 200))} offset ${p(q.offset)}`, params);
+    const rows = await ctx.db.query(`select pay.id, pay.purpose, pay.amount, pay.currency, pay.status, pay.provider, pay.created_at, pay.paid_at, pay.receipt_number, pay.payer_name, pay.country_id, u.member_number, (select count(*)::int from payment_proofs pp where pp.payment_id=pay.id and pp.status='pending') pending_proofs from payments pay left join users u on u.id=pay.user_id where ${where.join(' and ')} order by pay.created_at desc limit ${p(Math.min(q.limit, 200))} offset ${p(q.offset)}`, params);
     const canAmount = full.global || full.countryIds.length || full.territoryIds.length || u.is_root;
     res.json(canAmount ? rows : rows.map((x) => ({ ...x, amount: null, provider: null, receipt_number: null })));
   }));
