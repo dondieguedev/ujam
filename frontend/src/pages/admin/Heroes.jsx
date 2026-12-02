@@ -53,7 +53,7 @@ export default function HeroesAdmin() {
 
   return <>
     <div className="row between">
-      <h1>{l('Visuels d'ouverture', 'Opening visuals')}</h1>
+      <h1>{l("Visuels d'ouverture", 'Opening visuals')}</h1>
       <Btn kind="strong" onClick={() => { setEdit({ title: '', subtitle: '', image_url: '', link_label: '', link_url: '', sort: 0, active: true, country_id: '' }); setErr(''); }}>Ajouter un visuel</Btn>
     </div>
     <p className="soft">Chaque pays peut avoir ses propres visuels ; à défaut, ceux de l'UJAM (international) s'affichent. Format conseillé : 1600 × 900 px, moins de 500 Ko.</p>
