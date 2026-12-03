@@ -23,7 +23,14 @@ export function createConvessa(cfg) {
   const call = async (method, path, body) => {
     const res = await fetch(url + path, { method, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(data?.error?.message ?? `Erreur Convessa ${res.status}`); e.status = res.status; throw e; }
+    if (!res.ok) {
+      const msg = data?.error?.message ?? data?.message ?? `Erreur Convessa ${res.status}`;
+      const e = new Error(msg);
+      e.status = res.status;
+      e.convessaBody = JSON.stringify(data);
+      console.error(`[convessa] ${method} ${path} -> ${res.status}:`, data);
+      throw e;
+    }
     return data;
   };
   return {
@@ -37,8 +44,15 @@ export function createConvessa(cfg) {
      * @param {{ id: string, text: string }[]} buttons - Tableau de boutons (max 3)
      */
     async sendButtons(to, body, footer, buttons) {
-      const d = await call('POST', '/api/v1/send', { to, buttons: { body, footer, buttons } });
-      return { messageId: d.messageId ?? d.messages?.[0]?.messageId ?? null };
+      try {
+        const d = await call('POST', '/api/v1/send', { to, buttons: { body, footer, buttons } });
+        return { messageId: d.messageId ?? d.messages?.[0]?.messageId ?? null };
+      } catch (e) {
+        // Fallback sur message texte si les boutons sont rejetes par Convessa
+        console.warn('[convessa] sendButtons echec, fallback texte:', e.message);
+        const d = await call('POST', '/api/v1/send', { to, message: body });
+        return { messageId: d.messageId ?? d.messages?.[0]?.messageId ?? null };
+      }
     },
     async status(id) { const d = await call('GET', `/api/v1/send/status/${id}`); return d.status; },
     async health() { try { const d = await call('GET', '/api/v1/send/info'); return { ok: !!d.success, info: d }; } catch (e) { return { ok: false, reason: e.message }; } },
