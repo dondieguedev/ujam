@@ -68,7 +68,7 @@ const SIG = {
 
 const TEMPLATES = {
   fr: {
-    otp:                      (d) => ({ subject: `Votre code UJAM : ${d.code}`, text: `Votre code de verification UJAM est ${d.code}. Il est valable ${Math.round(d.ttl / 60)} minutes. Ne le communiquez a personne.` + SIG.fr, critical: true }),
+    otp:                      (d) => ({ subject: `Votre code UJAM : ${d.code}`, text: `${d.code} est votre code de securite UJAM. Saisissez le code sur UJAM pour verifier votre compte.\n\nSi vous n'avez pas demande ce code, ignorez ce message.`, critical: true }),
     payment_link:             (d) => ({ subject: 'Votre lien de paiement UJAM', text: `Bonjour ${d.name ?? ''},\nVotre adhesion a l\'UJAM est en attente de paiement (${d.amount} ${d.currency}).\nPayez via ce lien : ${d.link}\nCode de verification envoye separement. Lien expire le ${d.expires}.` + SIG.fr, critical: true }),
     payment_code:             (d) => ({ subject: 'Code de verification de paiement', text: `Code de verification pour votre paiement UJAM : ${d.code}. Ne le communiquez a personne.` + SIG.fr, critical: true }),
     payment_reminder:         (d) => ({ subject: 'Rappel : votre adhesion UJAM est en attente', text: `Bonjour ${d.name ?? ''},\nVotre paiement de ${d.amount} ${d.currency} n\'a pas encore ete recu. Lien : ${d.link}` + SIG.fr }),
@@ -94,10 +94,10 @@ const TEMPLATES = {
     candidacy_ineligible:     (d) => ({ subject: 'Candidature non recevable', text: `Votre candidature a "${d.title}" ne peut aboutir : ${d.reason}.` + SIG.fr }),
     committee_assigned:       (d) => ({ subject: 'Commission d\'etude', text: `Vous etes membre de la commission de l\'appel "${d.title}". Acces : ${d.url}` + SIG.fr }),
     contact_received:         (d) => ({ subject: `Message de contact : ${d.subject ?? ''}`, text: `${d.name} (${d.email}) : ${d.message}` }),
-    stepup:                   (d) => ({ subject: `Verification renforcee : ${d.code}`, text: `Code de verification renforcee UJAM : ${d.code}. Valable ${Math.round(d.ttl / 60)} minutes.` + SIG.fr, critical: true }),
+    stepup:                   (d) => ({ subject: `Verification renforcee : ${d.code}`, text: `${d.code} est votre code de verification renforcee UJAM. Valable ${Math.round(d.ttl / 60)} minutes.\n\nSi vous n'avez pas demande ce code, ignorez ce message.`, critical: true }),
   },
   en: {
-    otp:                      (d) => ({ subject: `Your UJAM code: ${d.code}`, text: `Your UJAM verification code is ${d.code}. Valid for ${Math.round(d.ttl / 60)} minutes. Do not share it with anyone.` + SIG.en, critical: true }),
+    otp:                      (d) => ({ subject: `Your UJAM code: ${d.code}`, text: `${d.code} is your UJAM security code. Enter this code on UJAM to verify your account.\n\nIf you did not request this code, ignore this message.`, critical: true }),
     payment_link:             (d) => ({ subject: 'Your UJAM payment link', text: `Hello ${d.name ?? ''},\nYour UJAM membership is awaiting payment (${d.amount} ${d.currency}).\nPay securely here: ${d.link}\nVerification code sent separately. Link expires on ${d.expires}.` + SIG.en, critical: true }),
     payment_code:             (d) => ({ subject: 'Payment verification code', text: `Your UJAM payment verification code: ${d.code}. Do not share it.` + SIG.en, critical: true }),
     payment_reminder:         (d) => ({ subject: 'Reminder: your UJAM membership is pending', text: `Hello ${d.name ?? ''},\nYour payment of ${d.amount} ${d.currency} has not been received yet. Link: ${d.link}` + SIG.en }),
@@ -123,7 +123,7 @@ const TEMPLATES = {
     candidacy_ineligible:     (d) => ({ subject: 'Application not eligible', text: `Your application for "${d.title}" cannot proceed: ${d.reason}.` + SIG.en }),
     committee_assigned:       (d) => ({ subject: 'Review committee', text: `You are a member of the review committee for "${d.title}". Access: ${d.url}` + SIG.en }),
     contact_received:         (d) => ({ subject: `Contact message: ${d.subject ?? ''}`, text: `${d.name} (${d.email}): ${d.message}` }),
-    stepup:                   (d) => ({ subject: `Security verification: ${d.code}`, text: `Your UJAM security verification code: ${d.code}. Valid for ${Math.round(d.ttl / 60)} minutes.` + SIG.en, critical: true }),
+    stepup:                   (d) => ({ subject: `Security verification: ${d.code}`, text: `${d.code} is your UJAM security verification code. Valid for ${Math.round(d.ttl / 60)} minutes.\n\nIf you did not request this code, ignore this message.`, critical: true }),
   },
 };
 
@@ -236,23 +236,11 @@ export function createNotifier(ctx) {
           const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body, ctx.cfg.appUrl, lang) });
           ref = r.id;
         } else if (n.channel === 'whatsapp') {
-          // Les templates OTP et stepup utilisent les boutons interactifs WhatsApp (style Facebook)
-          const isOtpTemplate = ['otp', 'stepup', 'payment_code'].includes(n.template);
-          if (isOtpTemplate && ctx.convessa.sendButtons) {
-            const r = await ctx.convessa.sendButtons(
-              n.to_addr,
-              n.body,
-              lang === 'en' ? 'UJAM – Do not share this code' : 'UJAM – Ne partagez pas ce code',
-              [
-                { id: 'copy_code', text: lang === 'en' ? 'Copy code' : 'Copier le code' },
-                { id: 'not_me',    text: lang === 'en' ? 'Not my request' : 'Pas ma demande' },
-              ],
-            );
-            ref = r.messageId;
-          } else {
-            const r = await ctx.convessa.send(n.to_addr, n.body);
-            ref = r.messageId;
-          }
+          // Envoi WhatsApp : message texte simple
+          // Note: les boutons interactifs (sendButtons) nécessitent une approbation
+          // Meta pour les messages interactifs - on utilise le texte simple.
+          const r = await ctx.convessa.send(n.to_addr, n.body);
+          ref = r.messageId;
           if (cfg.whatsapp_min_interval_ms) await ctx.sleep(cfg.whatsapp_min_interval_ms);
         }
         await ctx.db.query(`update notifications set status='sent', sent_at=now(), attempts=attempts+1, provider_ref=$2, error=null where id=$1`, [n.id, ref]);
