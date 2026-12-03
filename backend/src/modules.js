@@ -10,6 +10,7 @@ import { createCms } from './services/cms.js';
 import { createStats } from './services/stats.js';
 import { siteRoutes } from './routes/site.js';
 import { adminRoutes } from './routes/admin.js';
+import { webhooksRoutes } from './routes/webhooks.js';
 
 /** Branche les services des phases 2 à 6 sur le contexte et renvoie les routes à monter. */
 export async function registerAll(ctx) {
@@ -22,5 +23,5 @@ export async function registerAll(ctx) {
   ctx.cms = createCms(ctx);
   await ctx.cms.ensureSystemPages();
   ctx.stats = createStats(ctx);
-  return [membershipRoutes, governanceRoutes, callsRoutes, siteRoutes, adminRoutes];
+  return [membershipRoutes, governanceRoutes, callsRoutes, siteRoutes, adminRoutes, webhooksRoutes];
 }

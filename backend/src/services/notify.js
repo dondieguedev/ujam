@@ -12,7 +12,13 @@ export function createMailer(cfg) {
 export function createConvessa(cfg) {
   const { url, key } = cfg.convessa;
   if (!url || !key) {
-    return { kind: 'console', async send(to, message) { console.log(`[WHATSAPP -> console] ${to}\n${message}\n`); return { messageId: 'console' }; }, async status() { return 'sent'; }, async health() { return { ok: false, reason: 'non configure' }; } };
+    return {
+      kind: 'console',
+      async send(to, message) { console.log(`[WHATSAPP -> console] ${to}\n${message}\n`); return { messageId: 'console' }; },
+      async sendButtons(to, body, footer, buttons) { console.log(`[WHATSAPP BUTTONS -> console] ${to}\n${body}\nBoutons: ${buttons.map((b) => b.text).join(' | ')}\n`); return { messageId: 'console' }; },
+      async status() { return 'sent'; },
+      async health() { return { ok: false, reason: 'non configure' }; },
+    };
   }
   const call = async (method, path, body) => {
     const res = await fetch(url + path, { method, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
@@ -23,6 +29,17 @@ export function createConvessa(cfg) {
   return {
     kind: 'convessa',
     async send(to, message) { const d = await call('POST', '/api/v1/send', { to, message }); return { messageId: d.messageId ?? d.messages?.[0]?.messageId ?? null }; },
+    /**
+     * Envoie un message avec boutons interactifs (max 3 boutons, style WhatsApp natif).
+     * @param {string} to - Numéro destinataire (format international, ex: 22990000000)
+     * @param {string} body - Texte principal du message (max 1024 caractères)
+     * @param {string} footer - Texte secondaire sous les boutons (max 60 caractères)
+     * @param {{ id: string, text: string }[]} buttons - Tableau de boutons (max 3)
+     */
+    async sendButtons(to, body, footer, buttons) {
+      const d = await call('POST', '/api/v1/send', { to, buttons: { body, footer, buttons } });
+      return { messageId: d.messageId ?? d.messages?.[0]?.messageId ?? null };
+    },
     async status(id) { const d = await call('GET', `/api/v1/send/status/${id}`); return d.status; },
     async health() { try { const d = await call('GET', '/api/v1/send/info'); return { ok: !!d.success, info: d }; } catch (e) { return { ok: false, reason: e.message }; } },
   };
@@ -205,7 +222,23 @@ export function createNotifier(ctx) {
           const r = await ctx.mailer.send({ to: n.to_addr, subject: n.subject, text: n.body, html: htmlWrap(n.subject, n.body, ctx.cfg.appUrl, lang) });
           ref = r.id;
         } else if (n.channel === 'whatsapp') {
-          const r = await ctx.convessa.send(n.to_addr, n.body); ref = r.messageId;
+          // Les templates OTP et stepup utilisent les boutons interactifs WhatsApp (style Facebook)
+          const isOtpTemplate = ['otp', 'stepup', 'payment_code'].includes(n.template);
+          if (isOtpTemplate && ctx.convessa.sendButtons) {
+            const r = await ctx.convessa.sendButtons(
+              n.to_addr,
+              n.body,
+              lang === 'en' ? 'UJAM – Do not share this code' : 'UJAM – Ne partagez pas ce code',
+              [
+                { id: 'copy_code', text: lang === 'en' ? 'Copy code' : 'Copier le code' },
+                { id: 'not_me',    text: lang === 'en' ? 'Not my request' : 'Pas ma demande' },
+              ],
+            );
+            ref = r.messageId;
+          } else {
+            const r = await ctx.convessa.send(n.to_addr, n.body);
+            ref = r.messageId;
+          }
           if (cfg.whatsapp_min_interval_ms) await ctx.sleep(cfg.whatsapp_min_interval_ms);
         }
         await ctx.db.query(`update notifications set status='sent', sent_at=now(), attempts=attempts+1, provider_ref=$2, error=null where id=$1`, [n.id, ref]);
