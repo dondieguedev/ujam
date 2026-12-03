@@ -1,15 +1,15 @@
 /**
  * Webhook Convessa – reçoit les événements WhatsApp en temps réel.
  *
- * À configurer dans le tableau de bord Convessa :
- *   URL : https://votre-api.ujam.org/api/webhooks/convessa
+ * URL à configurer dans Convessa :
+ *   https://api-ujam.alwaysdata.net/api/convessa/hook
  *   Événements : « Bouton cliqué » (button.clicked)
  */
 import { wrap } from '../lib/util.js';
 
 export function webhooksRoutes(ctx, r) {
   /**
-   * POST /webhooks/convessa
+   * POST /convessa/hook
    *
    * Corps reçu par Convessa lors d'un clic de bouton :
    * {
@@ -22,30 +22,28 @@ export function webhooksRoutes(ctx, r) {
    *   timestamp:   "2026-07-25T10:05:00.000Z"
    * }
    *
-   * Note : app.js monte express.raw() sur /api/webhooks/* avant express.json(),
-   * donc req.body est un Buffer ici – on le parse manuellement.
+   * Note : cette route est sous /api/convessa/hook (pas /api/webhooks/)
+   * pour eviter le middleware express.raw monte uniquement sur /api/webhooks/*.
+   * req.body est parse normalement par express.json().
    */
-  r.post('/webhooks/convessa', wrap(async (req, res) => {
-    // Répondre immédiatement 200 pour éviter les relances Convessa
+  r.post('/convessa/hook', wrap(async (req, res) => {
+    // Repondre immediatement 200 pour eviter les relances Convessa
     res.sendStatus(200);
 
-    let payload;
-    try {
-      const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : (typeof req.body === 'string' ? req.body : JSON.stringify(req.body));
-      payload = JSON.parse(raw);
-    } catch {
-      return; // Corps invalide – ignorer silencieusement
-    }
+    // req.body est deja un objet JS grace a express.json()
+    const payload = (typeof req.body === 'object' && !Buffer.isBuffer(req.body))
+      ? req.body
+      : (() => { try { return JSON.parse(req.body?.toString?.() ?? '{}'); } catch { return {}; } })();
 
     const { event, buttonId, from, messageId, timestamp } = payload ?? {};
 
-    // Normaliser le numéro : "22990000000@s.whatsapp.net" → "22990000000"
+    // Normaliser le numero : "22990000000@s.whatsapp.net" -> "22990000000"
     const phone = typeof from === 'string' ? from.replace(/@.*$/, '') : null;
 
     if (event !== 'button.clicked' || !phone) return;
 
     if (buttonId === 'copy_code') {
-      // L'utilisateur a cliqué "Copier le code" : on trace l'interaction.
+      // L'utilisateur a clique "Copier le code" : on trace l'interaction.
       ctx.db.query(
         `update notifications
             set payload = coalesce(payload, '{}')::jsonb || $2::jsonb
@@ -63,8 +61,8 @@ export function webhooksRoutes(ctx, r) {
     }
 
     if (buttonId === 'not_me') {
-      // L'utilisateur signale qu'il n'a pas demandé de code :
-      // invalider tous les OTP actifs pour ce numéro et envoyer une alerte e-mail.
+      // L'utilisateur signale qu'il n'a pas demande de code :
+      // invalider tous les OTP actifs pour ce numero et envoyer une alerte e-mail.
       try {
         await ctx.db.query(
           `update otp_codes
@@ -75,7 +73,6 @@ export function webhooksRoutes(ctx, r) {
           [phone],
         );
 
-        // Chercher l'utilisateur pour lui envoyer un e-mail d'alerte
         const user = await ctx.db.one(
           `select id, email, lang from users where phone = $1 and status <> 'deleted' limit 1`,
           [phone],
@@ -84,11 +81,11 @@ export function webhooksRoutes(ctx, r) {
         if (user?.email) {
           const lang = user.lang ?? 'fr';
           const subject = lang === 'en'
-            ? 'Security alert \u2013 unexpected verification code'
-            : 'Alerte s\u00E9curit\u00E9 \u2013 code de v\u00E9rification non sollicit\u00E9';
+            ? 'Security alert - unexpected verification code'
+            : 'Alerte securite - code de verification non sollicite';
           const body = lang === 'en'
             ? 'Someone requested a UJAM verification code using your phone number. If this was not you, your account has been protected automatically. If you believe your account is at risk, please contact us immediately.'
-            : 'Un code de v\u00E9rification UJAM a \u00E9t\u00E9 demand\u00E9 avec votre num\u00E9ro de t\u00E9l\u00E9phone. Si ce n\'est pas vous, votre compte a \u00E9t\u00E9 prot\u00E9g\u00E9 automatiquement. Si vous pensez que votre compte est en danger, contactez-nous imm\u00E9diatement.';
+            : 'Un code de verification UJAM a ete demande avec votre numero de telephone. Si ce n\'est pas vous, votre compte a ete protege automatiquement. Si vous pensez que votre compte est en danger, contactez-nous immediatement.';
 
           const alertRow = await ctx.db.one(
             `insert into notifications(user_id, channel, to_addr, template, subject, body, payload, send_after)
@@ -99,7 +96,7 @@ export function webhooksRoutes(ctx, r) {
           if (alertRow) await ctx.outbox.process({ ids: [alertRow.id] });
         }
 
-        console.log(`[webhook/convessa] OTP invalid\u00E9 pour ${phone} (signalement "pas moi")`);
+        console.log('[webhook/convessa] OTP invalide pour', phone, '(signalement pas moi)');
       } catch (e) {
         console.error('[webhook/convessa] not_me error:', e.message);
       }
