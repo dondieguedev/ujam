@@ -1,5 +1,5 @@
 import { useLang } from '../../i18n/useLang.js';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { api, fileUrl, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Btn, Card, Check, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
@@ -24,7 +24,15 @@ export default function Articles() {
 function Editor({ a, countries, onClose }) {
   const toast = useToast(); const { can } = useAuth();
   const [f, setF] = useState({ ...a, country_id: a.country_id ?? '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [attachments, setAttachments] = useState([]);
+  const [attBusy, setAttBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  // Charger les pièces jointes si l'article existe déjà
+  useEffect(() => {
+    if (a.id) api.get(`/admin/articles/${a.id}/attachments`).then(setAttachments).catch(() => {});
+  }, [a.id]);
+
   const save = async (publish) => {
     setBusy(true); setErr('');
     try {
@@ -36,11 +44,62 @@ function Editor({ a, countries, onClose }) {
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
+
+  const uploadAtt = async (e) => {
+    const file = e.target.files[0]; if (!file || !a.id) return;
+    setAttBusy(true); setErr('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('label', file.name.replace(/\.[^.]+$/, ''));
+      const row = await api.upload(`/admin/articles/${a.id}/attachments`, fd);
+      setAttachments((prev) => [...prev, row]);
+      toast('Fichier ajouté');
+    } catch (x) { setErr(x.message); }
+    setAttBusy(false);
+    e.target.value = '';
+  };
+
+  const removeAtt = async (attId) => {
+    if (!confirm('Supprimer cette pièce jointe ?')) return;
+    try {
+      await api.del(`/admin/articles/${a.id}/attachments/${attId}`);
+      setAttachments((prev) => prev.filter((x) => x.id !== attId));
+      toast('Pièce jointe supprimée');
+    } catch (x) { toast(x.message, 'err'); }
+  };
+
+  const fmtSize = (bytes) => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} Ko` : `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+
   return <Modal title={a.id ? "Modifier l'article" : 'Nouvel article'} onClose={onClose}><div style={{ width: '100%' }}>{err && <Alert kind="err">{err}</Alert>}
     <Input label="Titre" value={f.title} onChange={set('title')} /><Select label="Rubrique" value={f.category} onChange={set('category')} options={CATS.map(([value, label]) => ({ value, label }))} />
     {!a.id && <Select label="Portée" value={f.country_id} onChange={set('country_id')} placeholder="International (toute l'UJAM)" options={countries.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))} />}
     <Input label="Résumé (affiché dans les cartes)" value={f.excerpt ?? ''} onChange={set('excerpt')} maxLength={400} />
     <div className="field"><label htmlFor="img">Image de couverture</label>{f.image_url && <img src={fileUrl(f.image_url)} alt="" style={{ maxHeight: 120, display: 'block', marginBottom: 8 }} />}<input id="img" type="file" accept=".jpg,.jpeg,.png,.webp" onChange={async (e) => { const file = e.target.files[0]; if (file) { try { setF({ ...f, image_url: await uploadImage(file) }); } catch (x) { setErr(x.message); } } }} /></div>
     <div className="label">Contenu</div><RichText value={f.body} onChange={(body) => setF({ ...f, body })} onImage={async (file) => { try { return await uploadImage(file); } catch (x) { setErr(x.message); } }} />
+
+    {/* ── Pièces jointes PDF ── */}
+    {a.id && <div className="field" style={{ marginTop: 24 }}>
+      <label>Pièces jointes (PDF, max 20 Mo)</label>
+      {attachments.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+        {attachments.map((att) => (
+          <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--ujam-alt)', borderRadius: 8 }}>
+            <span style={{ fontSize: 22 }}>📄</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{att.label || att.original_name}</div>
+              <div className="soft small">{att.original_name} · {fmtSize(att.size)}</div>
+            </div>
+            <button type="button" onClick={() => removeAtt(att.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ujam-rouge, #CC0000)', fontSize: 18, padding: 4 }} title="Supprimer">🗑</button>
+          </div>
+        ))}
+      </div>}
+      <label className="btn btn-secondary" style={{ cursor: attBusy ? 'not-allowed' : 'pointer', opacity: attBusy ? 0.6 : 1, display: 'inline-block' }}>
+        {attBusy ? 'Envoi en cours…' : '＋ Ajouter un PDF'}
+        <input type="file" accept=".pdf" disabled={attBusy} onChange={uploadAtt} style={{ display: 'none' }} />
+      </label>
+      <span className="soft small" style={{ marginLeft: 10 }}>Seuls les fichiers PDF sont acceptés</span>
+    </div>}
+    {!a.id && <p className="soft small" style={{ marginTop: 8 }}>💡 Enregistrez d'abord l'article pour pouvoir ajouter des pièces jointes.</p>}
+
     <div className="row mt"><Btn kind="secondary" onClick={onClose}>Fermer</Btn><Btn busy={busy} onClick={() => save(false)} disabled={f.title.length < 3}>Enregistrer</Btn>{can('content.publish') && <Btn kind="strong" busy={busy} onClick={() => save(true)} disabled={f.title.length < 3}>Enregistrer et publier</Btn>}</div></div></Modal>;
 }

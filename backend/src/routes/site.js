@@ -4,7 +4,7 @@ import { wrap, parse, uuidS, emailS } from '../lib/util.js';
 import { bad, unauthorized, forbidden, notFound } from '../lib/errors.js';
 import { CATEGORIES } from '../services/cms.js';
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 const cat = z.enum(Object.keys(CATEGORIES));
 
 export function siteRoutes(ctx, r) {
@@ -36,7 +36,19 @@ export function siteRoutes(ctx, r) {
     const countryId = q.scope === 'all' ? null : q.country ? await iso(q.country) : undefined;
     res.json(await ctx.cms.publicArticles({ countryId, category: q.category, limit: q.limit, offset: q.offset, q: q.q }));
   }));
-  r.get('/public/articles/:slug', wrap(async (req, res) => res.json(await ctx.cms.publicArticle(req.params.slug))));
+  r.get('/public/articles/:slug', wrap(async (req, res) => {
+    const a = await ctx.cms.publicArticle(req.params.slug);
+    // Pièces jointes publiques
+    const attachments = await ctx.db.query(
+      `select aa.id, aa.label, aa.sort, f.original_name, f.size, f.mime
+       from article_attachments aa
+       join files f on f.id = aa.file_id
+       where aa.article_id = $1
+       order by aa.sort, aa.created_at`,
+      [a.id]
+    );
+    res.json({ ...a, attachments });
+  }));
   r.get('/public/pages/:slug', wrap(async (req, res) => {
     const p = await ctx.db.one('select slug, title, body, menu_group, updated_at from pages where slug=$1 and hidden=false', [req.params.slug]);
     if (!p) throw notFound('Page introuvable');
@@ -72,6 +84,27 @@ export function siteRoutes(ctx, r) {
     res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=300' }).send(f.buffer);
   }));
 
+  /* ============ Téléchargement public de pièces jointes ============ */
+  r.get('/public/attachments/:id/download', wrap(async (req, res) => {
+    const att = await ctx.db.one(
+      `select aa.label, f.original_name, f.mime, f.size, f.id file_id
+       from article_attachments aa
+       join files f on f.id = aa.file_id
+       join articles a on a.id = aa.article_id
+       where aa.id = $1 and a.status = 'published'`,
+      [req.params.id]
+    );
+    if (!att) throw notFound('Pièce jointe introuvable');
+    const { buffer } = await ctx.files.read(att.file_id);
+    res.set({
+      'Content-Type': att.mime,
+      'Content-Disposition': `inline; filename="${encodeURIComponent(att.original_name)}"`,
+      'Content-Length': att.size,
+      'Cache-Control': 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(buffer);
+  }));
+
   /* ============ Administration des contenus ============ */
   r.post('/admin/uploads/image', upload.single('file'), wrap(async (req, res) => {
     const u = need(req);
@@ -93,6 +126,61 @@ export function siteRoutes(ctx, r) {
     const u = need(req);
     const b = parse(z.object({ status: z.enum(['draft', 'review', 'published', 'archived']), publishAt: z.string().datetime().optional() }), req.body);
     res.json(await ctx.cms.setArticleStatus(u, req.params.id, b.status, { publishAt: b.publishAt }));
+  }));
+
+  /* ── Pièces jointes d'articles ── */
+  const uploadPdf = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
+
+  // Lister les pièces jointes d'un article
+  r.get('/admin/articles/:id/attachments', wrap(async (req, res) => {
+    const u = need(req);
+    const a = await ctx.cms.getArticle(req.params.id);
+    if (a.author_id !== u.id && !(await ctx.cms.can(u, 'content.edit', { countryId: a.country_id }))) throw forbidden();
+    const rows = await ctx.db.query(
+      `select aa.id, aa.label, aa.sort, aa.created_at, f.original_name, f.size, f.mime
+       from article_attachments aa join files f on f.id = aa.file_id
+       where aa.article_id = $1 order by aa.sort, aa.created_at`,
+      [a.id]
+    );
+    res.json(rows);
+  }));
+
+  // Uploader une pièce jointe
+  r.post('/admin/articles/:id/attachments', uploadPdf.single('file'), wrap(async (req, res) => {
+    const u = need(req);
+    const a = await ctx.cms.getArticle(req.params.id);
+    if (!(await ctx.cms.can(u, 'content.edit', { countryId: a.country_id }))) throw forbidden();
+    if (!req.file) throw bad('Joignez un fichier');
+    const label = (req.body.label ?? req.file.originalname).slice(0, 300);
+    const sort = parseInt(req.body.sort ?? '0', 10) || 0;
+    const f = await ctx.files.save({
+      buffer: req.file.buffer,
+      originalName: req.file.originalname,
+      ownerId: u.id,
+      purpose: 'article_attachment',
+      encrypt: false,
+      allowed: ['pdf'],
+      maxMb: 20,
+    });
+    const row = await ctx.db.one(
+      'insert into article_attachments(article_id, file_id, label, sort) values ($1,$2,$3,$4) returning id, label, sort, created_at',
+      [a.id, f.id, label, sort]
+    );
+    // Lire la taille réelle
+    const fileRow = await ctx.db.one('select original_name, size, mime from files where id=$1', [f.id]);
+    res.status(201).json({ ...row, ...fileRow });
+  }));
+
+  // Supprimer une pièce jointe
+  r.delete('/admin/articles/:articleId/attachments/:id', wrap(async (req, res) => {
+    const u = need(req);
+    const a = await ctx.cms.getArticle(req.params.articleId);
+    if (!(await ctx.cms.can(u, 'content.edit', { countryId: a.country_id }))) throw forbidden();
+    const att = await ctx.db.one('select * from article_attachments where id=$1 and article_id=$2', [req.params.id, a.id]);
+    if (!att) throw notFound('Pièce jointe introuvable');
+    await ctx.db.query('delete from article_attachments where id=$1', [att.id]);
+    await ctx.files.remove(att.file_id);
+    res.json({ ok: true });
   }));
 
   r.get('/admin/pages', wrap(async (req, res) => { const u = need(req); await ctx.rbac.assert(u, 'content.edit'); res.json(await ctx.db.query('select id, slug, title, menu_group, hidden, is_system, country_id, updated_at from pages order by sort')); }));

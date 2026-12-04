@@ -395,3 +395,47 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
 .rte-content code { background:var(--bg-section); padding:2px 6px; border-radius:4px; font-size:14px; }
 .rte-content pre { background:var(--bg-section); padding:16px; border-radius:8px; overflow-x:auto; }
 .rte-content p.is-editor-empty:first-child::before { content:attr(data-placeholder); color:var(--text-soft); opacity:.5; pointer-events:none; float:left; height:0; }
+
+/* ===== Pièces jointes PDF (articles publics) ===== */
+.attachments-section { border-top: 2px solid var(--border); padding-top: 32px; }
+.attachments-section h2 { font-size: 22px; font-family: var(--font-body); font-weight: 700; color: var(--text); margin-bottom: 16px; }
+
+.attachments-list { display: flex; flex-direction: column; gap: 12px; }
+
+.attachment-card {
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 20px; border-radius: var(--radius);
+  border: 2px solid var(--border); background: var(--card);
+  color: var(--text); text-decoration: none;
+  transition: border-color var(--t), box-shadow var(--t), transform var(--t);
+  box-shadow: var(--shadow);
+}
+.attachment-card:hover {
+  border-color: var(--link); box-shadow: 0 4px 20px rgba(15,92,110,.15);
+  transform: translateY(-2px); color: var(--text);
+  text-decoration: none;
+}
+.attachment-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.att-icon {
+  flex-shrink: 0; width: 48px; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-section); border-radius: 10px;
+  color: var(--ujam-erreur);
+}
+.att-info { flex: 1; min-width: 0; }
+.att-label {
+  display: block; font-weight: 700; font-size: 17px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text);
+}
+.att-meta { display: block; font-size: 14px; color: var(--text-soft); margin-top: 2px; }
+.att-dl { flex-shrink: 0; color: var(--link); opacity: .7; transition: opacity var(--t); }
+.attachment-card:hover .att-dl { opacity: 1; }
+
+@media (max-width: 767px) {
+  .attachment-card { padding: 14px 16px; gap: 12px; }
+  .att-icon { width: 40px; height: 40px; }
+  .att-label { font-size: 15px; }
+  .att-meta { font-size: 13px; }
+}
