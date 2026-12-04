@@ -42,11 +42,15 @@ async function fetchFlag(iso2) {
 }
 
 let _logoCache = null;
+let _logoCacheUrl = null;
 async function fetchLogo(frontendUrl) {
-  if (_logoCache) return _logoCache;
   if (!frontendUrl) return null;
+  const url = `${frontendUrl.replace(/\/$/, '')}/logo.png`;
+  // Invalide le cache si l'URL a changé
+  if (_logoCache && _logoCacheUrl === url) return _logoCache;
   try {
-    _logoCache = await fetchBuffer(`${frontendUrl.replace(/\/$/, '')}/logo.png`);
+    _logoCache = await fetchBuffer(url);
+    _logoCacheUrl = url;
     return _logoCache;
   } catch { return null; }
 }
