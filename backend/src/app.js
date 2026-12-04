@@ -58,9 +58,14 @@ export function createApp(ctx, extraRoutes = []) {
   if (cfg.trustProxy) app.set('trust proxy', 1);
 
   // ── CORS ──────────────────────────────────────────────────────────────────
-  // Origines autorisées : FRONTEND_URL + APP_URL (peut être identiques en prod)
+  // Origines autorisées : FRONTEND_URL (peut être une liste séparée par des virgules) + APP_URL + API_URL
+  const rawOrigins = [
+    ...(cfg.frontendUrl ?? '').split(',').map((s) => s.trim()),
+    cfg.appUrl,
+    cfg.apiUrl,
+  ];
   const allowedOrigins = new Set(
-    [cfg.frontendUrl, cfg.appUrl, cfg.apiUrl]
+    rawOrigins
       .filter(Boolean)
       .map((u) => new URL(u).origin),
   );
