@@ -63,7 +63,17 @@ export function createBureaus(ctx) {
       if (level) where.push(`b.level=${p(level)}`);
       if (countryId) where.push(`b.country_id=${p(countryId)}`);
       if (territoryIds) where.push(`b.territory_id = any(${p(territoryIds)}::uuid[])`);
-      if (filterTerritoryId && !territoryIds) where.push(`b.territory_id=${p(filterTerritoryId)}`);
+      if (filterTerritoryId && !territoryIds) {
+        // Inclure le territoire lui-même + tous ses descendants (récursif via WITH RECURSIVE)
+        where.push(`b.territory_id IN (
+          WITH RECURSIVE descendants AS (
+            SELECT id FROM territories WHERE id = ${p(filterTerritoryId)}
+            UNION ALL
+            SELECT t.id FROM territories t JOIN descendants d ON t.parent_id = d.id
+          )
+          SELECT id FROM descendants
+        )`);
+      }
       const rows = await ctx.db.query(`select b.id from bureaus b where ${where.join(' and ')} order by b.level, b.name limit ${p(limit)}`, params);
       return Promise.all(rows.map((r) => api.get(r.id)));
     },
