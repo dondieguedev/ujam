@@ -12,7 +12,7 @@ const ALL_PERMS = [
   'payment.view', 'payment.status', 'payment.validate', 'account.block',
   'account.block_request', 'account.delete', 'content.publish', 'content.edit',
   'stats.view', 'audit.view', 'data.export', 'data.export_limited', 'users.view',
-  'territory.manage',
+  'territory.manage', 'invite.manage',
 ];
 
 const PERM_LABELS = {
@@ -40,6 +40,7 @@ const PERM_LABELS = {
   'data.export_limited': 'Exporter les données (limité)',
   'users.view':          'Voir les membres',
   'territory.manage':    'Gérer les territoires',
+  'invite.manage':       'Envoyer des invitations',
 };
 
 export default function Roles() {

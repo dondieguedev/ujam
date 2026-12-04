@@ -132,6 +132,7 @@ export function coreRoutes(ctx, r) {
   r.post('/admin/roles/assign', wrap(async (req, res) => {
     const a = need(req);
     const b = parse(z.object({ userId: uuidS, role: z.string(), scope: z.object({ type: z.enum(['global', 'country', 'territory']), id: uuidS.nullable().optional() }), extra: z.object({ grant: z.array(z.string()).default([]), deny: z.array(z.string()).default([]) }).optional(), reason: z.string().max(300).optional() }), req.body);
+    if (b.userId === a.id) throw forbidden('Vous ne pouvez pas vous attribuer un r\u00f4le \u00e0 vous-m\u00eame');
     const target = await ctx.members.byId(b.userId);
     await step(req);
     await ctx.rbac.assertCanAssign(a, b.role, { type: b.scope.type, id: b.scope.id ?? null }, target, b.extra);
@@ -150,7 +151,8 @@ export function coreRoutes(ctx, r) {
     const a = need(req);
     const b = parse(z.object({ reason: z.string().min(3).max(300) }), req.body);
     const ra = await ctx.db.one('select * from role_assignments where id=$1 and revoked_at is null', [req.params.id]);
-    if (!ra) throw notFound('Désignation introuvable');
+    if (!ra) throw notFound('D\u00e9signation introuvable');
+    if (ra.user_id === a.id) throw forbidden('Vous ne pouvez pas r\u00e9voquer vos propres d\u00e9signations');
     const target = await ctx.members.byId(ra.user_id);
     await step(req);
     if (!a.is_root) {

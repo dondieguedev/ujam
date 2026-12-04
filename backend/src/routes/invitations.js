@@ -10,7 +10,7 @@ export function invitationRoutes(ctx, r) {
   /* ============ Administration : créer une invitation ============ */
   r.post('/admin/invitations', wrap(async (req, res) => {
     const actor = need(req);
-    await ctx.rbac.assert(actor, 'users.view'); // droit minimum requis
+    await ctx.rbac.assert(actor, 'invite.manage');
 
     const b = parse(z.object({
       email:          emailS.optional(),
@@ -21,6 +21,19 @@ export function invitationRoutes(ctx, r) {
     }), req.body);
 
     if (!b.email && !b.phone) throw bad('Fournissez un e-mail ou un numéro de téléphone');
+
+    // Vérifier que l'acteur couvre le territoire cible
+    if (b.territoryId) {
+      const ter = await ctx.db.one('select country_id from territories where id=$1', [b.territoryId]);
+      if (ter && !actor.is_root) {
+        const scope = await ctx.rbac.scopeFor(actor, 'invite.manage');
+        if (!scope.global) {
+          const inCountry = scope.countryIds.includes(ter.country_id);
+          const inTerritory = scope.territoryIds.includes(b.territoryId);
+          if (!inCountry && !inTerritory) throw forbidden('Vous ne pouvez pas inviter dans ce territoire');
+        }
+      }
+    }
 
     // Vérifier que le contact n'est pas déjà membre actif
     if (b.email) {
@@ -67,23 +80,41 @@ export function invitationRoutes(ctx, r) {
   /* ============ Administration : lister les invitations ============ */
   r.get('/admin/invitations', wrap(async (req, res) => {
     const actor = need(req);
-    await ctx.rbac.assert(actor, 'users.view');
-    const rows = await ctx.db.query(
-      `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
-              u.first_name || ' ' || u.last_name invited_by_name,
-              u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
-       from invitations i
-       join users u on u.id = i.invited_by
-       left join users u2 on u2.id = i.created_user_id
-       order by i.created_at desc limit 100`
-    );
+    await ctx.rbac.assert(actor, 'invite.manage');
+    // Filtrer par périmètre de l'acteur
+    const scope = await ctx.rbac.scopeFor(actor, 'invite.manage');
+    let rows;
+    if (scope.global) {
+      rows = await ctx.db.query(
+        `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
+                u.first_name || ' ' || u.last_name invited_by_name,
+                u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
+         from invitations i
+         join users u on u.id = i.invited_by
+         left join users u2 on u2.id = i.created_user_id
+         order by i.created_at desc limit 200`
+      );
+    } else {
+      // Voir uniquement ses propres invitations ou celles dans son périmètre
+      rows = await ctx.db.query(
+        `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
+                u.first_name || ' ' || u.last_name invited_by_name,
+                u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
+         from invitations i
+         join users u on u.id = i.invited_by
+         left join users u2 on u2.id = i.created_user_id
+         where i.invited_by = $1
+         order by i.created_at desc limit 200`,
+        [actor.id]
+      );
+    }
     res.json(rows);
   }));
 
   /* ============ Administration : renvoyer une invitation ============ */
   r.post('/admin/invitations/:id/resend', wrap(async (req, res) => {
     const actor = need(req);
-    await ctx.rbac.assert(actor, 'users.view');
+    await ctx.rbac.assert(actor, 'invite.manage');
 
     const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
     if (!inv) throw notFound('Invitation introuvable');
@@ -93,6 +124,8 @@ export function invitationRoutes(ctx, r) {
     const newExpiry = new Date(Date.now() + 72 * 3600 * 1000);
     const newToken = randomToken(32);
     await ctx.db.query('update invitations set token=$2, expires_at=$3 where id=$1', [inv.id, newToken, newExpiry]);
+
+    await ctx.audit({ actor, action: 'invitation.resend', resourceType: 'invitation', resourceId: inv.id, meta: { email: inv.email, phone: inv.phone } });
 
     const link = `${ctx.cfg.appUrl}/invitation/${newToken}`;
     const expires = newExpiry.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -117,11 +150,12 @@ export function invitationRoutes(ctx, r) {
   /* ============ Administration : annuler une invitation ============ */
   r.post('/admin/invitations/:id/cancel', wrap(async (req, res) => {
     const actor = need(req);
-    await ctx.rbac.assert(actor, 'users.view');
+    await ctx.rbac.assert(actor, 'invite.manage');
     const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
     if (!inv) throw notFound();
     if (inv.status !== 'pending') throw conflict('Invitation déjà traitée');
     await ctx.db.query(`update invitations set status='cancelled' where id=$1`, [inv.id]);
+    await ctx.audit({ actor, action: 'invitation.cancel', resourceType: 'invitation', resourceId: inv.id, meta: { email: inv.email, phone: inv.phone } });
     res.json({ ok: true });
   }));
 
