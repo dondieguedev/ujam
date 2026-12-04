@@ -83,23 +83,25 @@ function Editor({ a, countries, onClose }) {
       <label>Pièces jointes (PDF, max 20 Mo)</label>
       {attachments.length > 0 && <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
         {attachments.map((att) => (
-          <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--ujam-alt)', borderRadius: 8 }}>
-            <span style={{ fontSize: 22 }}>📄</span>
+          <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--bg-section)', borderRadius: 8, border: '1px solid var(--border)' }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CC0000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z"/><polyline points="14 2 14 8 20 8"/></svg>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{att.label || att.original_name}</div>
               <div className="soft small">{att.original_name} · {fmtSize(att.size)}</div>
             </div>
-            <button type="button" onClick={() => removeAtt(att.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ujam-rouge, #CC0000)', fontSize: 18, padding: 4 }} title="Supprimer">🗑</button>
+            <button type="button" onClick={() => removeAtt(att.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#CC0000', padding: 4, display: 'flex', alignItems: 'center' }} title="Supprimer" aria-label="Supprimer">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            </button>
           </div>
         ))}
       </div>}
       <label className="btn btn-secondary" style={{ cursor: attBusy ? 'not-allowed' : 'pointer', opacity: attBusy ? 0.6 : 1, display: 'inline-block' }}>
-        {attBusy ? 'Envoi en cours…' : '＋ Ajouter un PDF'}
+        {attBusy ? 'Envoi en cours...' : '+ Ajouter un PDF'}
         <input type="file" accept=".pdf" disabled={attBusy} onChange={uploadAtt} style={{ display: 'none' }} />
       </label>
       <span className="soft small" style={{ marginLeft: 10 }}>Seuls les fichiers PDF sont acceptés</span>
     </div>}
-    {!a.id && <p className="soft small" style={{ marginTop: 8 }}>💡 Enregistrez d'abord l'article pour pouvoir ajouter des pièces jointes.</p>}
+    {!a.id && <p className="soft small" style={{ marginTop: 8 }}>Enregistrez d'abord l'article pour pouvoir ajouter des pièces jointes.</p>}
 
     <div className="row mt"><Btn kind="secondary" onClick={onClose}>Fermer</Btn><Btn busy={busy} onClick={() => save(false)} disabled={f.title.length < 3}>Enregistrer</Btn>{can('content.publish') && <Btn kind="strong" busy={busy} onClick={() => save(true)} disabled={f.title.length < 3}>Enregistrer et publier</Btn>}</div></div></Modal>;
 }
