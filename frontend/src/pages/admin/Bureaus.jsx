@@ -10,23 +10,26 @@ const LV = { coordination: 'Coordination', national: 'National', departmental: '
 export default function Bureaus() {
   const { l } = useLang();
   const { can } = useAuth();
-  const [level, setLevel] = useState(''), [sel, setSel] = useState(null), [creating, setCreating] = useState(false);
+  const [level, setLevel] = useState(''), [search, setSearch] = useState(''), [sel, setSel] = useState(null), [creating, setCreating] = useState(false);
   const st = useAsync(() => api.get('/admin/bureaus' + qs({ level })), [level]);
   return <><h1>{l('Bureaux et mandats', 'Bureaus & mandates')}</h1>
     <div className="filters">
-      <Select label="Niveau" value={level} onChange={(e) => setLevel(e.target.value)} placeholder="Tous les niveaux" options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
+      <Select label="Niveau" value={level} onChange={(e) => { setLevel(e.target.value); setSearch(''); }} placeholder="Tous les niveaux" options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
+      <Input label="Rechercher" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nom du bureau…" />
       {can('bureau.manage') && <div><Btn onClick={() => setCreating(true)}>Créer un bureau</Btn></div>}
     </div>
-    <Async state={st} empty="Aucun bureau dans votre périmètre.">{(d) =>
-      <Table rows={d} onRow={setSel} cols={[
+    <Async state={st} empty="Aucun bureau dans votre périmètre.">{(d) => {
+      const q = search.trim().toLowerCase();
+      const rows = q ? d.filter((b) => b.name.toLowerCase().includes(q)) : d;
+      return <Table rows={rows} onRow={setSel} empty="Aucun résultat pour cette recherche." cols={[
         { label: 'Bureau', render: (b) => <b>{b.name}</b> },
         { label: 'Niveau', render: (b) => LV[b.level] },
         { label: 'Composition', render: (b) => `${b.filled} / ${b.seats_total}` },
         { label: 'Mandat', render: (b) => b.rule.term_years ? `${b.rule.term_years} ans${b.rule.max_renewals != null ? `, renouvelable ${b.rule.max_renewals} fois` : ''}` : 'à définir' },
         { label: 'État', render: (b) => b.complete ? <Badge kind="ok">Complet</Badge> : <Badge kind="warn">Incomplet</Badge> },
         { label: 'Échéances', render: (b) => b.expiring ? <Badge kind="warn">{b.expiring} sous 90 j</Badge> : '-' },
-      ]} />
-    }</Async>
+      ]} />;
+    }}</Async>
     {sel && <BureauModal id={sel.id} onClose={() => { setSel(null); st.reload(); }} onUpdate={() => st.reload()} />}
     {creating && <CreateModal onClose={() => { setCreating(false); st.reload(); }} />}
   </>;
