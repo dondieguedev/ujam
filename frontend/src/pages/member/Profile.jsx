@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Btn, Card, Check, Field, Input, Select, useToast } from '../../ui.jsx';
-import { SITUATIONS } from '../../shared.jsx';
+import { SITUATIONS, PhoneInput } from '../../shared.jsx';
 
 export default function Profile() {
   const { t, i18n } = useTranslation();
@@ -16,7 +16,7 @@ export default function Profile() {
     bio: user.bio ?? '', show_public: !!user.show_public, lang: user.lang,
   });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
-  const [c, setC] = useState({ id: '', code: '', sent: false });
+  const [c, setC] = useState({ type: 'phone', id: '', code: '', sent: false });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
 
@@ -62,9 +62,27 @@ export default function Profile() {
     <Card>
       <h2 style={{ fontSize: 28 }}>{t('member.changeContact')}</h2>
       <p className="soft">{t('member.changeContactHint')}</p>
-      {!c.sent
-        ? <><Input label={t('member.newContact')} value={c.id} onChange={(e) => setC({ ...c, id: e.target.value })} /><Btn kind="secondary" busy={busy} disabled={c.id.length < 5} onClick={reqC}>{t('member.receiveCode')}</Btn></>
-        : <><Input label={t('member.codeReceived')} inputMode="numeric" value={c.code} onChange={(e) => setC({ ...c, code: e.target.value })} /><Btn busy={busy} disabled={c.code.length < 4} onClick={confC}>{t('member.confirmCode')}</Btn></>}
+      {!c.sent ? <>
+        <Select
+          label="Type de contact"
+          value={c.type}
+          onChange={(e) => setC({ ...c, type: e.target.value, id: '' })}
+          options={[{ value: 'phone', label: 'Téléphone WhatsApp' }, { value: 'email', label: 'Adresse e-mail' }]}
+        />
+        {c.type === 'phone'
+          ? <PhoneInput
+              label="Nouveau numéro WhatsApp"
+              value={c.id}
+              onChange={(v) => setC({ ...c, id: v })}
+              hint="Format international avec indicatif pays"
+            />
+          : <Input label={t('member.newContact')} type="email" value={c.id} onChange={(e) => setC({ ...c, id: e.target.value })} />
+        }
+        <Btn kind="secondary" busy={busy} disabled={c.id.length < 5} onClick={reqC}>{t('member.receiveCode')}</Btn>
+      </> : <>
+        <Input label={t('member.codeReceived')} inputMode="numeric" value={c.code} onChange={(e) => setC({ ...c, code: e.target.value })} />
+        <Btn busy={busy} disabled={c.code.length < 4} onClick={confC}>{t('member.confirmCode')}</Btn>
+      </>}
     </Card>
   </>;
 }

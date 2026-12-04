@@ -2,7 +2,7 @@ import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api } from '../../api.js';
 import { Alert, Async, Btn, Check, Input, Modal, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
-import { TerritoryPicker } from '../../shared.jsx';
+import { TerritoryPicker, PhoneInput } from '../../shared.jsx';
 
 function fmtStatus(s) {
   const map = { pending: 'En attente', accepted: 'Acceptée', expired: 'Expirée', cancelled: 'Annulée' };
@@ -110,7 +110,12 @@ function CreateInvitationModal({ onClose }) {
           <p className="soft">Un lien unique valable 72 heures sera envoyé par e-mail et/ou WhatsApp. La personne invitée remplira son profil sans passer par le paiement si vous décochez l'option ci-dessous.</p>
 
           <Input label="E-mail" type="email" value={f.email} onChange={set('email')} hint="Facultatif si téléphone renseigné" />
-          <Input label="Téléphone WhatsApp" value={f.phone} onChange={set('phone')} hint="Facultatif si e-mail renseigné (format international : +229...)" />
+          <PhoneInput
+            label="Téléphone WhatsApp"
+            value={f.phone}
+            onChange={(v) => setF({ ...f, phone: v })}
+            hint="Facultatif si e-mail renseigné"
+          />
 
           <div className="field">
             <label>Territoire (facultatif - pré-rempli dans le formulaire)</label>
