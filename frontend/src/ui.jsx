@@ -92,7 +92,7 @@ export function StepUpHost() {
     <p>Cette action est sensible. Confirmez que c’est bien vous : un code à usage unique va vous être envoyé.</p>
     {err && <Alert kind="err">{err}</Alert>}
     {!sent ? <div className="stack"><Btn block busy={busy} onClick={() => send('email')}>Recevoir le code par e-mail</Btn>{user?.phone && <Btn block kind="secondary" busy={busy} onClick={() => send('whatsapp')}>Recevoir le code par WhatsApp</Btn>}</div>
-      : <><Input label="Code reçu" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={8} /><div className="row"><Btn busy={busy} onClick={verify} disabled={code.length < 4}>Confirmer</Btn><Btn kind="secondary" onClick={() => close(false)}>Annuler</Btn></div></>}
+      : <><Input label="Code reçu" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={8} /><div className="row"><Btn kind="secondary" onClick={() => close(false)}>Annuler</Btn><Btn busy={busy} onClick={verify} disabled={code.length < 4}>Confirmer</Btn></div></>}
   </Modal>;
 }
 

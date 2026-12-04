@@ -31,5 +31,5 @@ export default function Territories() {
     {edit && <Modal title="Modifier l’unité" onClose={() => setEdit(null)}><Input label="Nom" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
       <Input label="Code" value={edit.code} disabled={!user.is_root} onChange={(e) => setEdit({ ...edit, code: e.target.value.toUpperCase() })} hint={user.is_root ? 'Un changement de code ne modifie pas les numéros de membre déjà attribués.' : 'Seul le super-administrateur peut modifier un code.'} />
       <Check checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} label="Unité active (visible dans les formulaires)" />
-      <div className="row"><Btn onClick={() => run(async () => { await api.patch(`/admin/territories/${edit.id}`, { name: edit.name, code: edit.code, active: edit.active }); setEdit(null); toast('Enregistré'); tree.reload(); })}>Enregistrer</Btn><Btn kind="secondary" onClick={() => setEdit(null)}>Annuler</Btn></div></Modal>}</>;
+      <div className="row"><Btn kind="secondary" onClick={() => setEdit(null)}>Annuler</Btn><Btn onClick={() => run(async () => { await api.patch(`/admin/territories/${edit.id}`, { name: edit.name, code: edit.code, active: edit.active }); setEdit(null); toast('Enregistré'); tree.reload(); })}>Enregistrer</Btn></div></Modal>}</>;
 }

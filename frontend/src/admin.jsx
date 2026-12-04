@@ -19,7 +19,7 @@ export function ReasonModal({ title, children, label = 'Motif', confirmWord, onS
   return <Modal title={title} onClose={onClose}>{children}{err && <Alert kind="err">{err}</Alert>}
     <Field label={label}>{(id) => <textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} style={{ minHeight: 96 }} />}</Field>
     {confirmWord && <Input label={`Pour confirmer, saisissez : ${confirmWord}`} value={word} onChange={(e) => setWord(e.target.value)} />}
-    <div className="row"><Btn kind={danger ? 'danger' : ''} busy={busy} disabled={reason.trim().length < 3 || (confirmWord && word !== confirmWord)} onClick={go}>{submit}</Btn><Btn kind="secondary" onClick={onClose}>Annuler</Btn></div></Modal>;
+    <div className="row"><Btn kind="secondary" onClick={onClose}>Annuler</Btn><Btn kind={danger ? 'danger' : ''} busy={busy} disabled={reason.trim().length < 3 || (confirmWord && word !== confirmWord)} onClick={go}>{submit}</Btn></div></Modal>;
 }
 
 /** Recherche et choix d'un membre. */

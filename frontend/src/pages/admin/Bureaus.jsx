@@ -133,7 +133,7 @@ function CreateModal({ onClose }) {
     <Select label="Niveau" value={lvl} onChange={(e) => changeLevel(e.target.value)}
       options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
 
-    {isGlobal && <Alert kind="">Ce bureau est unique et global — pas de rattachement territorial.</Alert>}
+    {isGlobal && <Alert kind="">Ce bureau est unique et global - pas de rattachement territorial.</Alert>}
 
     {/* Sélecteur de pays */}
     {!isGlobal && <Select label="Pays" value={countryId} onChange={(e) => changeCountry(e.target.value)}
@@ -173,7 +173,7 @@ function CreateModal({ onClose }) {
       {/* Unités finales */}
       <fieldset style={{ border: 0, padding: 0 }}>
         <legend className="label">
-          {['', labels[0], labels[1], labels[2]][lvlDepth]}s —&nbsp;
+          {['', labels[0], labels[1], labels[2]][lvlDepth]}s -&nbsp;
           {territoryIds.length ? `${territoryIds.length} sélectionné(e)(s)` : 'tout(e)s si aucun(e) coché(e)'}
         </legend>
         <div className="row" style={{ marginBottom: 8, gap: 8 }}>
@@ -188,10 +188,10 @@ function CreateModal({ onClose }) {
     </>}
 
     <div className="row" style={{ marginTop: 16 }}>
+      <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
       <Btn onClick={submit} busy={busy} disabled={!canSubmit || busy}>
         {isNational || isGlobal ? 'Créer' : `Créer${territoryIds.length > 1 ? ` ${territoryIds.length} bureaux` : ''}`}
       </Btn>
-      <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
     </div>
   </Modal>;
 }
@@ -268,8 +268,8 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
         : <MemberPicker onPick={setMember} />}
       {user.is_root && <Input label="Motif de dérogation (si la limite de mandats est dépassée)" value={override} onChange={(e) => setOverride(e.target.value)} />}
       <div className="row">
-        <Btn disabled={!member} onClick={appoint}>Confirmer</Btn>
         <Btn kind="secondary" onClick={() => setPos(null)}>Annuler</Btn>
+        <Btn disabled={!member} onClick={appoint}>Confirmer</Btn>
       </div></Card>}
 
     {/* ── Modifier poste ── */}
@@ -277,8 +277,8 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
       <Input label="Intitulé" value={editPos.title} onChange={(e) => setEditPos({ ...editPos, title: e.target.value })} />
       <Input label="Places" type="number" min="1" value={editPos.seats} onChange={(e) => setEditPos({ ...editPos, seats: Number(e.target.value) })} />
       <div className="row">
-        <Btn onClick={saveEditPos}>Enregistrer</Btn>
         <Btn kind="secondary" onClick={() => setEditPos(null)}>Annuler</Btn>
+        <Btn onClick={saveEditPos}>Enregistrer</Btn>
       </div></Card>}
 
     {/* ── Ajouter un poste (tous niveaux) ── */}
@@ -311,12 +311,12 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
       }}>Enregistrer les règles</Btn></Card>}
 
     <div className="row mt">
-      <Btn kind="secondary" onClick={onClose}>Fermer</Btn>
       {user.is_root && <Btn kind="danger" onClick={async () => {
         if (!window.confirm('Archiver ce bureau ? Cette action est irréversible.')) return;
         try { await api.patch(`/admin/bureaus/${id}`, { status: 'archived' }); toast('Bureau archivé'); onClose(); }
         catch (e) { setErr(e.message); }
       }}>Archiver ce bureau</Btn>}
+      <Btn kind="secondary" onClick={onClose}>Fermer</Btn>
     </div>
 
     {end && <ReasonModal title={`Fin de mandat : ${end.first_name} ${end.last_name}`} onClose={() => setEnd(null)}

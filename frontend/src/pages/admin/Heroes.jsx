@@ -92,8 +92,8 @@ export default function HeroesAdmin() {
       <Input label="Ordre d'affichage" type="number" value={edit.sort ?? 0} onChange={(e) => setEdit({ ...edit, sort: e.target.value })} />
       <Check checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} label="Visuel actif" />
       <div className="row">
-        <Btn disabled={edit.title.length < 2 || uploading} onClick={save}>Enregistrer</Btn>
         <Btn kind="secondary" onClick={() => setEdit(null)}>Annuler</Btn>
+        <Btn disabled={edit.title.length < 2 || uploading} onClick={save}>Enregistrer</Btn>
       </div>
     </Modal>}
   </>;

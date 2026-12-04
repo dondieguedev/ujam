@@ -20,5 +20,5 @@ function PageEditor({ p, onClose }) {
   const toast = useToast(); const [f, setF] = useState({ title: p.title, body: p.body }), [err, setErr] = useState('');
   return <Modal title={`Modifier : ${p.title}`} onClose={onClose}><div style={{ width: '100%' }}>{err && <Alert kind="err">{err}</Alert>}<Input label="Titre" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /><div className="label">Contenu</div>
     <RichText value={f.body} onChange={(body) => setF({ ...f, body })} onImage={async (file) => { try { return await uploadImage(file); } catch (x) { setErr(x.message); } }} />
-    <div className="row mt"><Btn onClick={async () => { try { await api.patch(`/admin/pages/${p.id}`, f); toast('Page enregistrée'); onClose(); } catch (e) { setErr(e.message); } }}>Enregistrer</Btn><Btn kind="secondary" onClick={onClose}>Fermer</Btn></div></div></Modal>;
+    <div className="row mt"><Btn kind="secondary" onClick={onClose}>Fermer</Btn><Btn onClick={async () => { try { await api.patch(`/admin/pages/${p.id}`, f); toast('Page enregistrée'); onClose(); } catch (e) { setErr(e.message); } }}>Enregistrer</Btn></div></div></Modal>;
 }
