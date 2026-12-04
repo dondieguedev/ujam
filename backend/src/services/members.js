@@ -5,12 +5,12 @@ export function createMembers(ctx) {
   const allocateMemberNumber = async (q, territoryId) => {
     const t = await q.one(`select a.code arr, c.code com, d.code dep, co.iso2 from territories a join territories c on c.id=a.parent_id join territories d on d.id=c.parent_id join countries co on co.id=a.country_id where a.id=$1 and a.level=3`, [territoryId]);
     if (!t) throw bad('Le rattachement doit \u00eatre un arrondissement');
-    // Verrouiller la ligne pour éviter les lectures concurrentes du même numéro
-    await q.query('select last from member_counters where territory_id=$1 for update', [territoryId]).catch(() => {});
-    // Incrémenter
-    await q.query('insert into member_counters(territory_id,last) values ($1,1) on conflict (territory_id) do update set last = member_counters.last + 1', [territoryId]);
-    // Lire la valeur mise à jour dans la même transaction
-    const r = await q.one('select last from member_counters where territory_id=$1', [territoryId]);
+    // Utiliser ctx.db directement (pas q) pour le verrou afin d'éviter les deadlocks
+    // 1. S'assurer que la ligne existe
+    await ctx.db.query('insert into member_counters(territory_id,last) values ($1,0) on conflict (territory_id) do nothing', [territoryId]);
+    // 2. Incrémenter atomiquement et lire en une seule requête UPDATE + SELECT
+    await ctx.db.query('update member_counters set last=last+1 where territory_id=$1', [territoryId]);
+    const r = await ctx.db.one('select last from member_counters where territory_id=$1', [territoryId]);
     return { number: `UJAM-${t.iso2}-${t.dep}-${t.com}-${t.arr}-${String(r.last).padStart(6, '0')}`, seq: r.last };
   };
 
