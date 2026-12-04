@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, fileUrl } from '../../api.js';
 import { Btn, Async, Reveal, useAsync, fmtDate, Badge } from '../../ui.jsx';
+import { useSeo, UJAM_ORG_LD } from '../../seo.jsx';
 
 export function ArticleCard({ a }) {
   const { t } = useTranslation();
@@ -74,6 +75,12 @@ export default function Home() {
   const { site } = useOutletContext() ?? {};
   const news = useAsync(() => api.get('/public/articles?scope=all&limit=6'), []);
   const calls = useAsync(() => api.get('/public/calls'), []);
+
+  useSeo({
+    title: "Accueil",
+    description: "UJAM – Union des Jeunes d'Afrique et Madagascar. Rejoignez le mouvement panafricain : adhésion en ligne, appels à candidature, bureaux dans toute l'Afrique et Madagascar.",
+    jsonLd: UJAM_ORG_LD,
+  });
   return <>
     <Hero
       fallbackTitle={t('home.heroTitle')}

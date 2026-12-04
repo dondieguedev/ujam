@@ -2,11 +2,19 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { Alert, Async, Btn, useAsync } from '../../ui.jsx';
+import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 export default function Page({ notFound }) {
   const { t } = useTranslation();
   const { slug } = useParams();
   const st = useAsync(() => (notFound ? Promise.reject(new Error('404')) : api.get(`/public/pages/${slug}`)), [slug, notFound]);
+
+  const p = st.data;
+  useSeo(notFound || st.error ? { title: 'Page introuvable', noindex: true } : p ? {
+    title: p.title,
+    description: p.excerpt || `${p.title} – UJAM`,
+    jsonLd: breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: p.title }]),
+  } : { title: 'Page' });
 
   return (
     <section className="section">

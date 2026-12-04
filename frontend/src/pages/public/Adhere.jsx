@@ -6,6 +6,7 @@ import { useAuth } from '../../auth.jsx';
 import { Alert, Btn, Check, Input, Money, Select, Stepper, useAsync } from '../../ui.jsx';
 import { TerritoryPicker, SITUATIONS, useLocalDraft, useCountry, PhoneInput } from '../../shared.jsx';
 import { PayPanel } from '../../pay.jsx';
+import { useSeo } from '../../seo.jsx';
 
 const STEPS = ['Territoire', 'Identité', 'Contact', 'Certification', 'Vérification', 'Paiement'];
 const EMPTY = { terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', birthPlace: '', nationality: '', email: '', phone: '', profession: '', situation: '', consent: false, statutes: false, step: 0 };
@@ -21,6 +22,11 @@ export default function Adhere() {
   const go = (step) => { setErr(''); setInfo(''); setF({ ...f, step }); window.scrollTo(0, 0); };
   useEffect(() => { const p = sp.get('pays'); if (p && !f.terr?.iso) setF((x) => ({ ...x, terr: { iso: p } })); }, []); // eslint-disable-line
   const pays = useAsync(() => (user ? api.get('/me/payments') : Promise.resolve([])), [user?.id, done]);
+
+  useSeo({
+    title: "Adhérer à l'UJAM",
+    description: "Rejoignez l'Union des Jeunes d'Afrique et Madagascar. Adhésion en ligne en quelques étapes : remplissez le formulaire, vérifiez vos contacts et payez vos droits d'adhésion.",
+  });
 
   const valid = [
     () => f.terr?.arr ? '' : 'Choisissez votre pays puis votre arrondissement.',

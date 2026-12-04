@@ -6,6 +6,7 @@ import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Badge, Btn, Check, Input, Money, Select, fmtDate, useAsync } from '../../ui.jsx';
 import { TerritoryPicker, SITUATIONS, useCountry, PhoneInput } from '../../shared.jsx';
 import { LEVEL } from './Calls.jsx';
+import { useSeo, jobPostingLd, breadcrumbLd } from '../../seo.jsx';
 
 export default function CallDetail() {
   const { l } = useLang();
@@ -15,6 +16,16 @@ export default function CallDetail() {
   const [f, setF] = useState({ terr: {}, firstName: '', lastName: '', sex: '', birthDate: '', email: '', phone: '', profession: '', situation: '', consent: false });
   const country = useCountry(f.terr?.iso);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  const c = st.data;
+  useSeo(c ? {
+    title: c.title,
+    description: c.description ? c.description.slice(0, 155) : `Appel à candidature UJAM : ${c.title}. Clôture le ${c.closes_at ? new Date(c.closes_at).toLocaleDateString('fr-FR') : ''}.`,
+    jsonLd: [
+      jobPostingLd({ title: c.title, description: c.description, closesAt: c.closes_at, unit: c.unit_name }),
+      breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Appels à candidature', url: '/appels' }, { name: c.title }]),
+    ],
+  } : { title: 'Appel à candidature' });
 
   const start = (call) => async () => {
     setBusy(true); setErr('');

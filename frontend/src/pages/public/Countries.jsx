@@ -2,11 +2,18 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { Async, Badge, Btn, Money, Reveal, useAsync } from '../../ui.jsx';
+import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 export default function Countries() {
   const { t, i18n } = useTranslation();
   const st = useAsync(() => api.get('/public/countries'), []);
   const locale = i18n.resolvedLanguage === 'en' ? 'en-GB' : 'fr-FR';
+
+  useSeo({
+    title: "Les pays",
+    description: "L'UJAM est présente dans plusieurs pays d'Afrique et Madagascar. Découvrez les pays membres, leur bureau national et les modalités d'adhésion.",
+    jsonLd: breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Les pays' }]),
+  });
 
   return (
     <section className="section">

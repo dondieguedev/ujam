@@ -2,12 +2,19 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, qs } from '../../api.js';
 import { Async, Select, Reveal, fmtDate, useAsync } from '../../ui.jsx';
+import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 export default function Institutions() {
   const { t } = useTranslation();
   const [iso, setIso] = useState('');
   const countries = useAsync(() => api.get('/public/countries'), []);
   const st = useAsync(() => api.get('/public/institutions' + qs({ country: iso })), [iso]);
+
+  useSeo({
+    title: "Nos institutions",
+    description: "Découvrez les institutions de l'UJAM : leadership continental, bureaux de coordination, bureaux nationaux, départementaux et communaux.",
+    jsonLd: breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Nos institutions' }]),
+  });
 
   const LEVELS = {
     leadership:   t('institutions.levels.leadership'),

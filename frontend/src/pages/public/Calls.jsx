@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, qs } from '../../api.js';
 import { Async, Badge, Btn, Select, Reveal, fmtDate, useAsync } from '../../ui.jsx';
+import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 export const LEVEL = {
   national: 'Bureau national',
@@ -15,6 +16,12 @@ export default function Calls() {
   const [iso, setIso] = useState(''), [type, setType] = useState('');
   const countries = useAsync(() => api.get('/public/countries'), []);
   const st = useAsync(() => api.get('/public/calls' + qs({ country: iso, type })), [iso, type]);
+
+  useSeo({
+    title: "Appels à candidature",
+    description: "Postulez aux appels à candidature de l'UJAM : bureaux nationaux, départementaux, communaux et territoriaux dans toute l'Afrique et Madagascar.",
+    jsonLd: breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Appels à candidature' }]),
+  });
 
   return (
     <section className="section">

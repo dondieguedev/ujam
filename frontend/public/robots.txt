@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Pages privées non indexables
+Disallow: /espace/
+Disallow: /admin/
+Disallow: /connexion
+Disallow: /paiement/
+Disallow: /candidature/
+
+Sitemap: https://ujam54.com/sitemap.xml

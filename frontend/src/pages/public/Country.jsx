@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { Alert, Async, Btn, Money, Reveal, fmtDate, useAsync } from '../../ui.jsx';
 import { Hero, ArticleCard } from './Home.jsx';
+import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 export default function Country() {
   const { t } = useTranslation();
@@ -11,6 +12,13 @@ export default function Country() {
   const news = useAsync(() => api.get(`/public/articles?country=${iso}&limit=6`), [iso]);
   const inst = useAsync(() => api.get(`/public/institutions?country=${iso}`), [iso]);
   const calls = useAsync(() => api.get(`/public/calls?country=${iso}`), [iso]);
+
+  const co = c.data;
+  useSeo(co ? {
+    title: `UJAM ${co.name}`,
+    description: `Union des Jeunes d'Afrique et Madagascar au ${co.name} : adhésion, bureau national, actualités locales et appels à candidature.`,
+    jsonLd: breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Les pays', url: '/pays' }, { name: co.name }]),
+  } : { title: 'Pays' });
 
   return (
     <Async state={c}>

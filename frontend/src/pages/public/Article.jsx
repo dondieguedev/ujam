@@ -2,11 +2,24 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, fileUrl } from '../../api.js';
 import { Async, Btn, fmtDate, useAsync, Badge } from '../../ui.jsx';
+import { useSeo, articleLd, breadcrumbLd } from '../../seo.jsx';
 
 export default function Article() {
   const { t } = useTranslation();
   const { slug } = useParams();
   const st = useAsync(() => api.get(`/public/articles/${slug}`), [slug]);
+
+  const a = st.data;
+  useSeo(a ? {
+    title: a.title,
+    description: a.excerpt || a.title,
+    image: a.image_url ? fileUrl(a.image_url) : undefined,
+    type: 'article',
+    jsonLd: [
+      articleLd({ title: a.title, description: a.excerpt, image: a.image_url ? fileUrl(a.image_url) : undefined, publishedAt: a.published_at, slug }),
+      breadcrumbLd([{ name: 'Accueil', url: '/' }, { name: 'Actualités', url: '/actualites' }, { name: a.title }]),
+    ],
+  } : { title: 'Article', noindex: true });
 
   const catLabel = {
     communique: t('article.communique'),
