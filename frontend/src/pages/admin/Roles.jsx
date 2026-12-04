@@ -181,7 +181,7 @@ export default function Roles() {
           { label: 'Depuis', render: (r) => fmtDate(r.created_at) },
           { label: '', actions: true, render: (r) => (
             <div className="row">
-              {r.source !== 'mandate' && <Btn small kind="secondary" onClick={() => openEdit(r)}>Droits</Btn>}
+              <Btn small kind="secondary" onClick={() => openEdit(r)}>Droits</Btn>
               <Btn small kind="secondary" onClick={() => setRev(r)}>Révoquer</Btn>
             </div>
           )},
