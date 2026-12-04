@@ -96,7 +96,10 @@ export function createMembers(ctx) {
             await ctx.audit({ system: true, action: 'adhesion.start', resourceType: 'user', resourceId: u.id, countryId: country.id, meta: { member_number: u.member_number, via: createdVia }, ip }, q);
             return u;
           });
-        } catch (e) { if (/users_(email|phone)_uq/.test(String(e.message))) throw conflict('Ce contact est d\u00e9j\u00e0 utilis\u00e9', 'ACCOUNT_EXISTS'); throw e; }
+        } catch (e) {
+          if (/users_(email|phone)_uq/.test(String(e.message)) || /Duplicate entry.*member_number/.test(String(e.message))) throw conflict('Ce contact est déjà utilisé', 'ACCOUNT_EXISTS');
+          throw e;
+        }
       } else if (!skipPayment) await ctx.payments.ensureAdhesionPayment(user.id);
       await ctx.auth.requestOtp({ identifier: user.email, purpose: 'verify', userId: user.id, ip }).catch((e) => { if (e.status !== 429) throw e; });
       return { user, fee, reused: !!byEmail };
