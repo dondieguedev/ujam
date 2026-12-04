@@ -1,0 +1,270 @@
+import { z } from 'zod';
+import { wrap, parse, uuidS, emailS, dateS } from '../lib/util.js';
+import { randomToken } from '../lib/crypto.js';
+import { bad, unauthorized, forbidden, notFound, conflict } from '../lib/errors.js';
+import { normPhone } from '../lib/util.js';
+
+export function invitationRoutes(ctx, r) {
+  const need = (req) => { if (!req.user) throw unauthorized(); return req.user; };
+
+  /* ============ Administration : créer une invitation ============ */
+  r.post('/admin/invitations', wrap(async (req, res) => {
+    const actor = need(req);
+    await ctx.rbac.assert(actor, 'users.view'); // droit minimum requis
+
+    const b = parse(z.object({
+      email:          emailS.optional(),
+      phone:          z.string().trim().min(6).max(30).optional(),
+      territoryId:    uuidS.optional(),
+      requirePayment: z.boolean().default(true),
+      note:           z.string().max(300).optional(),
+    }), req.body);
+
+    if (!b.email && !b.phone) throw bad('Fournissez un e-mail ou un numéro de téléphone');
+
+    // Vérifier que le contact n'est pas déjà membre actif
+    if (b.email) {
+      const ex = await ctx.db.one(`select status from users where lower(email)=lower($1) and status<>'deleted'`, [b.email]);
+      if (ex && ex.status === 'active') throw conflict('Un compte actif existe déjà avec cet e-mail');
+    }
+    if (b.phone) {
+      const ph = normPhone(b.phone);
+      if (!ph) throw bad('Numéro de téléphone invalide');
+      const ex = await ctx.db.one(`select status from users where phone=$1 and status<>'deleted'`, [ph]);
+      if (ex && ex.status === 'active') throw conflict('Un compte actif existe déjà avec ce numéro');
+    }
+
+    const token = randomToken(32);
+    const inv = await ctx.db.one(
+      `insert into invitations(token, invited_by, email, phone, territory_id, require_payment, note)
+       values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+      [token, actor.id, b.email ?? null, b.phone ?? null, b.territoryId ?? null, b.requirePayment, b.note ?? null]
+    );
+
+    const link = `${ctx.cfg.appUrl}/invitation/${token}`;
+    const expires = new Date(inv.expires_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const inviterName = `${actor.first_name ?? ''} ${actor.last_name ?? ''}`.trim() || 'L\'administration UJAM';
+
+    // Envoyer par e-mail et/ou WhatsApp
+    const channels = [];
+    if (b.email) channels.push('email');
+    if (b.phone) channels.push('whatsapp');
+
+    await ctx.notify({
+      email: b.email,
+      phone: b.phone,
+      template: 'invitation',
+      data: { link, expires, inviterName, note: b.note },
+      channels,
+      immediate: true,
+    });
+
+    await ctx.audit({ actor, action: 'invitation.create', resourceType: 'invitation', resourceId: inv.id, meta: { email: b.email, phone: b.phone, requirePayment: b.requirePayment } });
+
+    res.status(201).json({ id: inv.id, link, expires_at: inv.expires_at });
+  }));
+
+  /* ============ Administration : lister les invitations ============ */
+  r.get('/admin/invitations', wrap(async (req, res) => {
+    const actor = need(req);
+    await ctx.rbac.assert(actor, 'users.view');
+    const rows = await ctx.db.query(
+      `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
+              u.first_name || ' ' || u.last_name invited_by_name,
+              u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
+       from invitations i
+       join users u on u.id = i.invited_by
+       left join users u2 on u2.id = i.created_user_id
+       order by i.created_at desc limit 100`
+    );
+    res.json(rows);
+  }));
+
+  /* ============ Administration : renvoyer une invitation ============ */
+  r.post('/admin/invitations/:id/resend', wrap(async (req, res) => {
+    const actor = need(req);
+    await ctx.rbac.assert(actor, 'users.view');
+
+    const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
+    if (!inv) throw notFound('Invitation introuvable');
+    if (inv.status !== 'pending') throw conflict('Cette invitation a déjà été utilisée ou annulée');
+
+    // Prolonger de 72h depuis maintenant
+    const newExpiry = new Date(Date.now() + 72 * 3600 * 1000);
+    const newToken = randomToken(32);
+    await ctx.db.query('update invitations set token=$2, expires_at=$3 where id=$1', [inv.id, newToken, newExpiry]);
+
+    const link = `${ctx.cfg.appUrl}/invitation/${newToken}`;
+    const expires = newExpiry.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const inviterName = `${actor.first_name ?? ''} ${actor.last_name ?? ''}`.trim() || 'L\'administration UJAM';
+
+    const channels = [];
+    if (inv.email) channels.push('email');
+    if (inv.phone) channels.push('whatsapp');
+
+    await ctx.notify({
+      email: inv.email,
+      phone: inv.phone,
+      template: 'invitation',
+      data: { link, expires, inviterName, note: inv.note },
+      channels,
+      immediate: true,
+    });
+
+    res.json({ link, expires_at: newExpiry });
+  }));
+
+  /* ============ Administration : annuler une invitation ============ */
+  r.post('/admin/invitations/:id/cancel', wrap(async (req, res) => {
+    const actor = need(req);
+    await ctx.rbac.assert(actor, 'users.view');
+    const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
+    if (!inv) throw notFound();
+    if (inv.status !== 'pending') throw conflict('Invitation déjà traitée');
+    await ctx.db.query(`update invitations set status='cancelled' where id=$1`, [inv.id]);
+    res.json({ ok: true });
+  }));
+
+  /* ============ Public : vérifier un token d'invitation ============ */
+  r.get('/public/invitation/:token', wrap(async (req, res) => {
+    const inv = await ctx.db.one(
+      `select i.id, i.email, i.phone, i.territory_id, i.require_payment, i.expires_at, i.status,
+              t.name territory_name, c.iso2, c.name country_name, c.id country_id,
+              c.phone_prefix, c.level_labels
+       from invitations i
+       left join territories t on t.id = i.territory_id
+       left join countries c on c.id = t.country_id
+       where i.token = $1`,
+      [req.params.token]
+    );
+    if (!inv) return res.json({ valid: false, reason: 'not_found' });
+    if (inv.status === 'accepted') return res.json({ valid: false, reason: 'used' });
+    if (inv.status === 'cancelled') return res.json({ valid: false, reason: 'cancelled' });
+    // Vérifier expiration côté DB
+    const stillValid = await ctx.db.one(
+      'select 1 x from invitations where token=$1 and expires_at > NOW()',
+      [req.params.token]
+    );
+    if (!stillValid) return res.json({ valid: false, reason: 'expired' });
+
+    res.json({
+      valid: true,
+      id: inv.id,
+      email: inv.email,
+      phone: inv.phone,
+      territory_id: inv.territory_id,
+      territory_name: inv.territory_name,
+      country_id: inv.country_id,
+      country_name: inv.country_name,
+      country_iso: inv.iso2,
+      phone_prefix: inv.phone_prefix,
+      level_labels: inv.level_labels,
+      require_payment: inv.require_payment,
+      expires_at: inv.expires_at,
+    });
+  }));
+
+  /* ============ Public : accepter une invitation (soumettre le formulaire) ============ */
+  r.post('/public/invitation/:token/accept', wrap(async (req, res) => {
+    await ctx.auth.rl(`inv:ip:${req.ip}`, 10, 3600);
+
+    const inv = await ctx.db.one(
+      'select * from invitations where token=$1 and status=$2',
+      [req.params.token, 'pending']
+    );
+    if (!inv) throw notFound('Invitation introuvable, expirée ou déjà utilisée');
+
+    const stillValid = await ctx.db.one(
+      'select 1 x from invitations where token=$1 and expires_at > NOW()',
+      [req.params.token]
+    );
+    if (!stillValid) throw bad('Ce lien d\'invitation a expiré. Demandez un nouveau lien à l\'administrateur.', 'INVITATION_EXPIRED');
+
+    const b = parse(z.object({
+      firstName:    z.string().trim().min(1).max(80),
+      lastName:     z.string().trim().min(1).max(80),
+      sex:          z.enum(['F', 'M', 'X']),
+      birthDate:    dateS,
+      birthPlace:   z.string().trim().max(200).optional(),
+      nationality:  z.string().trim().max(80).optional(),
+      email:        emailS,
+      phone:        z.string().trim().min(6).max(30),
+      profession:   z.string().trim().max(120).optional(),
+      situation:    z.string().trim().max(60).optional(),
+      territoryId:  uuidS,
+      consent:      z.literal(true),
+    }), req.body);
+
+    const phone = normPhone(b.phone);
+    if (!phone) throw bad('Numéro de téléphone invalide');
+
+    // Créer le compte et envoyer les OTPs
+    // Si pas de paiement requis : créer directement en status 'pending_confirmation'
+    // et activer après vérification des contacts
+    const { user, fee } = await ctx.members.startAdhesion(
+      { ...b, phone, createdVia: 'invitation' },
+      { ip: req.ip, createdVia: 'invitation', skipPayment: !inv.require_payment }
+    );
+
+    // Marquer l'invitation comme acceptée
+    await ctx.db.query(
+      `update invitations set status='accepted', accepted_at=now(), created_user_id=$2 where id=$1`,
+      [inv.id, user.id]
+    );
+
+    await ctx.audit({
+      system: true, action: 'invitation.accepted', resourceType: 'invitation', resourceId: inv.id,
+      countryId: user.country_id, meta: { member_number: user.member_number, require_payment: inv.require_payment },
+    });
+
+    res.status(201).json({
+      ok: true,
+      identifier: user.email,
+      phone: user.phone,
+      member_number: user.member_number,
+      require_payment: inv.require_payment,
+      fee: inv.require_payment ? fee : null,
+      next: 'verify_contact',
+    });
+  }));
+
+  /* ============ Public : activation après OTP (sans paiement) ============ */
+  r.post('/public/invitation/:token/activate', wrap(async (req, res) => {
+    const inv = await ctx.db.one(
+      `select * from invitations where token=$1 and status='accepted'`,
+      [req.params.token]
+    );
+    if (!inv || !inv.created_user_id) throw notFound('Invitation introuvable');
+    if (inv.require_payment) throw bad('Ce compte nécessite un paiement pour être activé');
+
+    const user = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
+    if (!user) throw notFound('Compte introuvable');
+    if (user.status === 'active') {
+      // Déjà actif, on retourne juste ok
+      return res.json({ ok: true, member_number: user.member_number });
+    }
+
+    // Vérifier que les deux contacts sont bien validés
+    if (!user.email_verified_at || !user.phone_verified_at) {
+      throw bad('Veuillez d\'abord vérifier votre e-mail et votre téléphone');
+    }
+
+    await ctx.db.tx(async (q) => {
+      await ctx.members.activate(q, user.id, 'invitation');
+      await ctx.audit({
+        system: true, action: 'invitation.activated', resourceType: 'user', resourceId: user.id,
+        countryId: user.country_id, meta: { member_number: user.member_number },
+      }, q);
+    });
+
+    // Recharger l'utilisateur activé
+    const activated = await ctx.db.one('select * from users where id=$1', [user.id]);
+    await ctx.notify({
+      userId: user.id, template: 'welcome',
+      data: { name: user.first_name, member_number: user.member_number },
+      channels: ['email', 'whatsapp', 'inapp'],
+    });
+
+    res.json({ ok: true, member_number: activated.member_number });
+  }));
+}

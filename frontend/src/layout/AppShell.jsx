@@ -67,6 +67,7 @@ export function adminGroups(can, roles, t) {
       items: [
         { to: '/admin', label: t('admin.dashboard'), end: true, show: can('stats.view') },
         { to: '/admin/membres', label: t('admin.members'), show: can('users.view') },
+        { to: '/admin/invitations', label: 'Invitations', show: can('users.view') },
         { to: '/admin/paiements', label: t('admin.payments'), show: can('payment.view') || can('payment.status') },
       ],
     },

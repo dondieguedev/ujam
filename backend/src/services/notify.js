@@ -95,6 +95,7 @@ const TEMPLATES = {
     committee_assigned:       (d) => ({ subject: 'Commission d\'etude', text: `Vous etes membre de la commission de l\'appel "${d.title}". Acces : ${d.url}` + SIG.fr }),
     contact_received:         (d) => ({ subject: `Message de contact : ${d.subject ?? ''}`, text: `${d.name} (${d.email}) : ${d.message}` }),
     stepup:                   (d) => ({ subject: `Verification renforcee : ${d.code}`, text: `${d.code} est votre code de verification renforcee UJAM. Valable ${Math.round(d.ttl / 60)} minutes.\n\nSi vous n'avez pas demande ce code, ignorez ce message.`, critical: true }),
+    invitation:               (d) => ({ subject: `Invitation a rejoindre l'UJAM`, text: `Bonjour,\n\n${d.inviterName} vous invite a rejoindre l'Union des Jeunes d'Afrique et Madagascar (UJAM).\n\nCompletez votre inscription ici :\n${d.link}\n\nCe lien est valable jusqu'au ${d.expires}.${d.note ? '\n\nMessage : ' + d.note : ''}` + SIG.fr, critical: true }),
   },
   en: {
     otp:                      (d) => ({ subject: `Your UJAM code: ${d.code}`, text: `${d.code} is your UJAM security code. Enter this code on UJAM to verify your account.\n\nIf you did not request this code, ignore this message.`, critical: true }),
@@ -124,6 +125,7 @@ const TEMPLATES = {
     committee_assigned:       (d) => ({ subject: 'Review committee', text: `You are a member of the review committee for "${d.title}". Access: ${d.url}` + SIG.en }),
     contact_received:         (d) => ({ subject: `Contact message: ${d.subject ?? ''}`, text: `${d.name} (${d.email}): ${d.message}` }),
     stepup:                   (d) => ({ subject: `Security verification: ${d.code}`, text: `${d.code} is your UJAM security verification code. Valid for ${Math.round(d.ttl / 60)} minutes.\n\nIf you did not request this code, ignore this message.`, critical: true }),
+    invitation:               (d) => ({ subject: `Invitation to join UJAM`, text: `Hello,\n\n${d.inviterName} invites you to join the Union of African and Malagasy Youth (UJAM).\n\nComplete your registration here:\n${d.link}\n\nThis link is valid until ${d.expires}.${d.note ? '\n\nMessage: ' + d.note : ''}` + SIG.en, critical: true }),
   },
 };
 
