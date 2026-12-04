@@ -135,7 +135,7 @@ export function membershipRoutes(ctx, r) {
       photo:       photoBuffer,
       lang,
       mandates,
-      frontendUrl: ctx.cfg.frontendUrl,
+      frontendUrl: ctx.cfg.appUrl,
     }), `carte-${u.member_number}.pdf`);
   }));
 
