@@ -5,7 +5,10 @@ export function createMembers(ctx) {
   const allocateMemberNumber = async (q, territoryId) => {
     const t = await q.one(`select a.code arr, c.code com, d.code dep, co.iso2 from territories a join territories c on c.id=a.parent_id join territories d on d.id=c.parent_id join countries co on co.id=a.country_id where a.id=$1 and a.level=3`, [territoryId]);
     if (!t) throw bad('Le rattachement doit \u00eatre un arrondissement');
-    const r = await q.one('insert into member_counters(territory_id,last) values ($1,1) on conflict (territory_id) do update set last = member_counters.last + 1 returning last', [territoryId]);
+    // Incrémenter puis lire (deux requêtes) pour compatibilité MySQL/PostgreSQL
+    // avec ON CONFLICT / ON DUPLICATE KEY qui ne supportent pas RETURNING fiable sur MySQL
+    await q.query('insert into member_counters(territory_id,last) values ($1,1) on conflict (territory_id) do update set last = member_counters.last + 1', [territoryId]);
+    const r = await q.one('select last from member_counters where territory_id=$1', [territoryId]);
     return { number: `UJAM-${t.iso2}-${t.dep}-${t.com}-${t.arr}-${String(r.last).padStart(6, '0')}`, seq: r.last };
   };
 
