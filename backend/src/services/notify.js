@@ -62,8 +62,8 @@ export function createConvessa(cfg) {
 /* ---------- Modeles de messages bilingues (fr / en) ---------- */
 
 const SIG = {
-  fr: '\n\nUnion des Jeunes d\'Afrique et Madagascar (UJAM)',
-  en: '\n\nUnion of African and Malagasy Youth (UJAM)',
+  fr: '\n\nUnion des Jeunes d\'Afrique et Madagascar (UJAM)\n\n---\nMessage automatique - Ne pas repondre directement a ce message.\nPour toute question ou preoccupation, utilisez le formulaire de contact : https://ujam54.com/contact',
+  en: '\n\nUnion of African and Malagasy Youth (UJAM)\n\n---\nAutomated message - Please do not reply directly to this message.\nFor any questions or concerns, use the contact form: https://ujam54.com/contact',
 };
 
 const TEMPLATES = {
