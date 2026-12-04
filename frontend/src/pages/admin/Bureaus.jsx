@@ -2,9 +2,8 @@ import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
-import { Alert, Async, Badge, Btn, Card, Field, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
+import { Alert, Async, Badge, Btn, Card, Check, Field, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { MemberPicker, ReasonModal } from '../../admin.jsx';
-import { TerritoryPicker } from '../../shared.jsx';
 
 const LV = { coordination: 'Coordination', national: 'National', departmental: 'Départemental', communal: 'Communal', territorial: 'Territorial' };
 
@@ -36,38 +35,162 @@ export default function Bureaus() {
 function CreateModal({ onClose }) {
   const toast = useToast();
   const [lvl, setLvl] = useState('national');
-  const [t, setT] = useState({});
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const depthFor = { leadership: -1, coordination: -1, national: 0, departmental: 1, communal: 2, territorial: 3 };
-  const depth = depthFor[lvl] ?? 0;
+  // Sélection géographique (même logique que CallNew)
+  const [countryId, setCountryId] = useState('');
+  const [parentIds, setParentIds] = useState([]);   // filtres département
+  const [comIds, setComIds] = useState([]);           // filtres commune (pour territorial)
+  const [territoryIds, setTerritoryIds] = useState([]); // unités finales sélectionnées
+
   const isGlobal = lvl === 'leadership' || lvl === 'coordination';
+  const isNational = lvl === 'national';
+  const lvlDepth = { departmental: 1, communal: 2, territorial: 3 }[lvl];
 
-  const changeLevel = (newLvl) => { setLvl(newLvl); setT({}); };
-  const territoryId = { departmental: t.dep, communal: t.com, territorial: t.arr }[lvl] ?? null;
+  const countries = useAsync(() => api.get('/admin/countries'), []);
+  const iso = (countries.data ?? []).find((c) => c.id === countryId)?.iso2;
+  const tree = useAsync(() => (iso ? api.get(`/public/territories/${iso}`) : Promise.resolve([])), [iso]);
+  const t = tree.data ?? [];
+  const country = (countries.data ?? []).find((c) => c.id === countryId);
+  const labels = country?.level_labels ?? ['Département', 'Commune', 'Arrondissement'];
+
+  // Unités finales filtrées selon les cases cochées en amont
+  const units = lvlDepth
+    ? t.filter((u) => {
+        if (u.level !== lvlDepth) return false;
+        if (lvlDepth === 3 && comIds.length > 0) return comIds.includes(u.parent_id);
+        if (parentIds.length > 0) return parentIds.includes(u.parent_id);
+        return true;
+      })
+    : [];
+
+  const changeLevel = (newLvl) => {
+    setLvl(newLvl);
+    setCountryId('');
+    setParentIds([]);
+    setComIds([]);
+    setTerritoryIds([]);
+  };
+
+  const changeCountry = (cid) => {
+    setCountryId(cid);
+    setParentIds([]);
+    setComIds([]);
+    setTerritoryIds([]);
+  };
+
+  const toggleId = (list, setList, id) =>
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+
+  // Validité du formulaire
+  const canSubmit = isGlobal
+    ? true
+    : isNational
+      ? !!countryId
+      : territoryIds.length > 0 || (parentIds.length > 0 && lvlDepth === 1);
 
   const submit = async () => {
-    setErr('');
+    setBusy(true); setErr('');
     try {
       if (isGlobal) {
         await api.post('/admin/bureaus', { level: lvl, countryId: null, territoryId: null });
-      } else {
-        const countries = await api.get('/public/countries');
-        const c = countries.find((x) => x.iso2 === t.iso);
-        await api.post('/admin/bureaus', { level: lvl, countryId: lvl === 'national' ? (c?.id ?? null) : null, territoryId: territoryId ?? null });
+        toast('Bureau créé'); onClose(); return;
       }
-      toast('Bureau créé'); onClose();
+      if (isNational) {
+        await api.post('/admin/bureaus', { level: lvl, countryId, territoryId: null });
+        toast('Bureau créé'); onClose(); return;
+      }
+
+      // Multi-création : on résout la liste finale des IDs à créer
+      const ids = territoryIds.length > 0
+        ? territoryIds
+        : lvlDepth === 1
+          ? parentIds   // départemental sans sélection fine = tous les deps cochés
+          : [];
+
+      if (ids.length === 0) { setErr('Sélectionnez au moins une unité.'); setBusy(false); return; }
+
+      let created = 0, skipped = 0;
+      for (const tid of ids) {
+        try {
+          await api.post('/admin/bureaus', { level: lvl, countryId: null, territoryId: tid });
+          created++;
+        } catch (e) {
+          if (e.message?.toLowerCase().includes('existe') || e.status === 409) skipped++;
+          else throw e;
+        }
+      }
+      toast(`${created} bureau(x) créé(s)${skipped ? `, ${skipped} déjà existant(s) ignoré(s)` : ''}`);
+      onClose();
     } catch (e) { setErr(e.message); }
+    setBusy(false);
   };
 
   return <Modal title="Créer un bureau" onClose={onClose}>
     {err && <Alert kind="err">{err}</Alert>}
+
     <Select label="Niveau" value={lvl} onChange={(e) => changeLevel(e.target.value)}
       options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
-    {!isGlobal && <TerritoryPicker value={t} onChange={setT} onlyActive={false} maxDepth={depth} />}
-    {isGlobal && <Alert kind="">Ce bureau est unique et global - pas de rattachement territorial.</Alert>}
-    <div className="row">
-      <Btn onClick={submit} disabled={!isGlobal && (lvl === 'national' ? !t.iso : !territoryId)}>Créer</Btn>
+
+    {isGlobal && <Alert kind="">Ce bureau est unique et global — pas de rattachement territorial.</Alert>}
+
+    {/* Sélecteur de pays */}
+    {!isGlobal && <Select label="Pays" value={countryId} onChange={(e) => changeCountry(e.target.value)}
+      placeholder="Choisissez un pays"
+      options={(countries.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />}
+
+    {/* Filtres territoriaux (niveaux sous-nationaux) */}
+    {!isGlobal && !isNational && iso && <>
+
+      {/* Filtre département */}
+      {lvlDepth >= 2 && <fieldset style={{ border: 0, padding: 0 }}>
+        <legend className="label">Restreindre au(x) {labels[0].toLowerCase()}(s) :</legend>
+        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+          <Btn small kind="secondary" onClick={() => { setParentIds(t.filter((u) => u.level === 1).map((u) => u.id)); setComIds([]); setTerritoryIds([]); }}>Tout sélectionner</Btn>
+          <Btn small kind="secondary" onClick={() => { setParentIds([]); setComIds([]); setTerritoryIds([]); }}>Tout désélectionner</Btn>
+        </div>
+        {t.filter((u) => u.level === 1).map((u) => <Check key={u.id} label={u.name}
+          checked={parentIds.includes(u.id)}
+          onChange={() => { toggleId(parentIds, setParentIds, u.id); setComIds([]); setTerritoryIds([]); }} />)}
+      </fieldset>}
+
+      {/* Filtre commune (territorial seulement) */}
+      {lvlDepth === 3 && parentIds.length > 0 && (() => {
+        const communes = t.filter((u) => u.level === 2 && parentIds.includes(u.parent_id));
+        return <fieldset style={{ border: 0, padding: 0 }}>
+          <legend className="label">Restreindre à la/aux {labels[1].toLowerCase()}(s) :</legend>
+          <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+            <Btn small kind="secondary" onClick={() => { setComIds(communes.map((u) => u.id)); setTerritoryIds([]); }}>Tout sélectionner</Btn>
+            <Btn small kind="secondary" onClick={() => { setComIds([]); setTerritoryIds([]); }}>Tout désélectionner</Btn>
+          </div>
+          {communes.map((u) => <Check key={u.id} label={u.name}
+            checked={comIds.includes(u.id)}
+            onChange={() => { toggleId(comIds, setComIds, u.id); setTerritoryIds([]); }} />)}
+        </fieldset>;
+      })()}
+
+      {/* Unités finales */}
+      <fieldset style={{ border: 0, padding: 0 }}>
+        <legend className="label">
+          {['', labels[0], labels[1], labels[2]][lvlDepth]}s —&nbsp;
+          {territoryIds.length ? `${territoryIds.length} sélectionné(e)(s)` : 'tout(e)s si aucun(e) coché(e)'}
+        </legend>
+        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+          <Btn small kind="secondary" onClick={() => setTerritoryIds(units.map((u) => u.id))}>Tout sélectionner</Btn>
+          <Btn small kind="secondary" onClick={() => setTerritoryIds([])}>Tout désélectionner</Btn>
+        </div>
+        {units.slice(0, 150).map((u) => <Check key={u.id} label={u.name}
+          checked={territoryIds.includes(u.id)}
+          onChange={() => toggleId(territoryIds, setTerritoryIds, u.id)} />)}
+        {units.length > 150 && <p className="soft small">Affichage limité à 150. Utilisez les filtres.</p>}
+      </fieldset>
+    </>}
+
+    <div className="row" style={{ marginTop: 16 }}>
+      <Btn onClick={submit} busy={busy} disabled={!canSubmit || busy}>
+        {isNational || isGlobal ? 'Créer' : `Créer${territoryIds.length > 1 ? ` ${territoryIds.length} bureaux` : ''}`}
+      </Btn>
       <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
     </div>
   </Modal>;
