@@ -106,8 +106,12 @@ export default function Roles() {
   const openEdit = (ra) => {
     const roleDef = roles.find((r) => r.key === ra.role);
     setEditExtra({ ra, roleDef });
-    setGrantPerms(ra.extra_permissions?.grant ?? []);
-    setDenyPerms(ra.extra_permissions?.deny ?? []);
+    // extra_permissions peut arriver comme string JSON depuis MySQL
+    const ep = typeof ra.extra_permissions === 'string'
+      ? JSON.parse(ra.extra_permissions || '{}')
+      : (ra.extra_permissions ?? {});
+    setGrantPerms(ep.grant ?? []);
+    setDenyPerms(ep.deny ?? []);
     setErr('');
   };
 
@@ -167,10 +171,11 @@ export default function Roles() {
         <Table rows={d} cols={[
           { label: 'Membre', render: (r) => <><b>{r.first_name} {r.last_name}</b><br /><span className="soft small">{r.member_number}</span></> },
           { label: 'Rôle', render: (r) => roles.find((x) => x.key === r.role)?.label ?? r.role },
-          { label: 'Droits ajoutés', render: (r) => {
-            const g = r.extra_permissions?.grant ?? [];
-            const dn = r.extra_permissions?.deny ?? [];
-            return <>{g.map((p) => <Badge key={p} kind="ok" style={{ margin: '1px' }}>+{PERM_LABELS[p] ?? p}</Badge>)}{dn.map((p) => <Badge key={p} kind="err" style={{ margin: '1px' }}>-{PERM_LABELS[p] ?? p}</Badge>)}{!g.length && !dn.length && <span className="soft small">-</span>}</>
+          { label: 'Droits ajoutés/retirés', render: (r) => {
+            const ep = typeof r.extra_permissions === 'string' ? JSON.parse(r.extra_permissions || '{}') : (r.extra_permissions ?? {});
+            const g = ep.grant ?? [];
+            const dn = ep.deny ?? [];
+            return <>{g.map((p) => <Badge key={p} kind="ok" style={{ margin: '1px', fontSize: 12 }}>+{PERM_LABELS[p] ?? p}</Badge>)}{dn.map((p) => <Badge key={p} kind="err" style={{ margin: '1px', fontSize: 12 }}>−{PERM_LABELS[p] ?? p}</Badge>)}{!g.length && !dn.length && <span className="soft small">-</span>}</>
           }},
           { label: 'Origine', render: (r) => r.source === 'mandate' ? <Badge kind="info">Mandat</Badge> : <Badge>Manuelle</Badge> },
           { label: 'Depuis', render: (r) => fmtDate(r.created_at) },

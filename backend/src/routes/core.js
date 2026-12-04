@@ -127,7 +127,7 @@ export function coreRoutes(ctx, r) {
     const a = need(req); await ctx.rbac.assert(a, 'role.assign');
     const scope = await ctx.rbac.scopeFor(a, 'role.assign');
     const f = ctx.rbac.memberFilter(scope, 1);
-    res.json(await ctx.db.query(`select ra.id, ra.role, ra.scope_type, ra.scope_id, ra.source, ra.created_at, u.id user_id, u.first_name, u.last_name, u.member_number from role_assignments ra join users u on u.id=ra.user_id where ra.revoked_at is null and ${f.sql} order by ra.created_at desc limit 300`, f.params));
+    res.json(await ctx.db.query(`select ra.id, ra.role, ra.scope_type, ra.scope_id, ra.source, ra.created_at, ra.extra_permissions, u.id user_id, u.first_name, u.last_name, u.member_number from role_assignments ra join users u on u.id=ra.user_id where ra.revoked_at is null and ${f.sql} order by ra.created_at desc limit 300`, f.params));
   }));
   r.post('/admin/roles/assign', wrap(async (req, res) => {
     const a = need(req);
