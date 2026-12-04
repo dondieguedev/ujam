@@ -5,9 +5,11 @@ export function createMembers(ctx) {
   const allocateMemberNumber = async (q, territoryId) => {
     const t = await q.one(`select a.code arr, c.code com, d.code dep, co.iso2 from territories a join territories c on c.id=a.parent_id join territories d on d.id=c.parent_id join countries co on co.id=a.country_id where a.id=$1 and a.level=3`, [territoryId]);
     if (!t) throw bad('Le rattachement doit \u00eatre un arrondissement');
-    // Incrémenter puis lire (deux requêtes) pour compatibilité MySQL/PostgreSQL
-    // avec ON CONFLICT / ON DUPLICATE KEY qui ne supportent pas RETURNING fiable sur MySQL
+    // Verrouiller la ligne pour éviter les lectures concurrentes du même numéro
+    await q.query('select last from member_counters where territory_id=$1 for update', [territoryId]).catch(() => {});
+    // Incrémenter
     await q.query('insert into member_counters(territory_id,last) values ($1,1) on conflict (territory_id) do update set last = member_counters.last + 1', [territoryId]);
+    // Lire la valeur mise à jour dans la même transaction
     const r = await q.one('select last from member_counters where territory_id=$1', [territoryId]);
     return { number: `UJAM-${t.iso2}-${t.dep}-${t.com}-${t.arr}-${String(r.last).padStart(6, '0')}`, seq: r.last };
   };
@@ -100,7 +102,25 @@ export function createMembers(ctx) {
             return u;
           });
         } catch (e) {
-          if (/users_(email|phone)_uq/.test(String(e.message)) || /Duplicate entry.*member_number/.test(String(e.message))) throw conflict('Ce contact est déjà utilisé', 'ACCOUNT_EXISTS');
+          if (/users_(email|phone)_uq/.test(String(e.message))) throw conflict('Ce contact est déjà utilisé', 'ACCOUNT_EXISTS');
+          if (/Duplicate entry.*member_number/.test(String(e.message))) {
+            // Le numéro de membre généré existe déjà (compteur désynchronisé) → corriger et réessayer
+            await ctx.db.query(`
+              INSERT INTO member_counters(territory_id, last)
+              SELECT $1, MAX(CAST(SUBSTRING_INDEX(member_number,'-',-1) AS UNSIGNED))
+              FROM users WHERE territory_id=$1 AND status<>'deleted'
+              ON CONFLICT (territory_id) DO UPDATE SET last = EXCLUDED.last
+            `, [ter.id]).catch(() => {});
+            // Forcer MySQL
+            await ctx.db.query(`
+              UPDATE member_counters mc
+              JOIN (SELECT MAX(CAST(SUBSTRING_INDEX(member_number,'-',-1) AS UNSIGNED)) AS mx
+                    FROM users WHERE territory_id=$1 AND status<>'deleted') sub
+              SET mc.last = sub.mx
+              WHERE mc.territory_id=$1
+            `, [ter.id]).catch(() => {});
+            throw conflict('Erreur temporaire, veuillez réessayer dans quelques secondes.', 'RETRY');
+          }
           throw e;
         }
       } else if (!skipPayment) await ctx.payments.ensureAdhesionPayment(user.id);
