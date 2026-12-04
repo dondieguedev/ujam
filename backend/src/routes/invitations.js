@@ -159,7 +159,7 @@ export function invitationRoutes(ctx, r) {
       country_iso: inv.iso2,
       phone_prefix: inv.phone_prefix,
       level_labels: inv.level_labels,
-      require_payment: inv.require_payment,
+      require_payment: inv.require_payment === true || inv.require_payment === 1,
       expires_at: inv.expires_at,
     });
   }));
@@ -199,11 +199,10 @@ export function invitationRoutes(ctx, r) {
     if (!phone) throw bad('Numéro de téléphone invalide');
 
     // Créer le compte et envoyer les OTPs
-    // Si pas de paiement requis : créer directement en status 'pending_confirmation'
-    // et activer après vérification des contacts
+    const requirePayment = inv.require_payment === true || inv.require_payment === 1;
     const { user, fee } = await ctx.members.startAdhesion(
       { ...b, phone, createdVia: 'invitation' },
-      { ip: req.ip, createdVia: 'invitation', skipPayment: !inv.require_payment }
+      { ip: req.ip, createdVia: 'invitation', skipPayment: !requirePayment }
     );
 
     // Marquer l'invitation comme acceptée
@@ -214,7 +213,7 @@ export function invitationRoutes(ctx, r) {
 
     await ctx.audit({
       system: true, action: 'invitation.accepted', resourceType: 'invitation', resourceId: inv.id,
-      countryId: user.country_id, meta: { member_number: user.member_number, require_payment: inv.require_payment },
+      countryId: user.country_id, meta: { member_number: user.member_number, require_payment: requirePayment },
     });
 
     res.status(201).json({
@@ -222,8 +221,8 @@ export function invitationRoutes(ctx, r) {
       identifier: user.email,
       phone: user.phone,
       member_number: user.member_number,
-      require_payment: inv.require_payment,
-      fee: inv.require_payment ? fee : null,
+      require_payment: requirePayment,
+      fee: requirePayment ? fee : null,
       next: 'verify_contact',
     });
   }));
@@ -235,7 +234,7 @@ export function invitationRoutes(ctx, r) {
       [req.params.token]
     );
     if (!inv || !inv.created_user_id) throw notFound('Invitation introuvable');
-    if (inv.require_payment) throw bad('Ce compte nécessite un paiement pour être activé');
+    if (inv.require_payment === true || inv.require_payment === 1) throw bad('Ce compte nécessite un paiement pour être activé');
 
     const user = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
     if (!user) throw notFound('Compte introuvable');

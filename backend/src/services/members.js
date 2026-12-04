@@ -69,10 +69,14 @@ export function createMembers(ctx) {
      * skipPayment=true : utilis\u00e9 pour les invitations sans frais (aucun paiement cr\u00e9\u00e9).
      */
     async startAdhesion(b, { ip, createdVia = 'adhesion', skipPayment = false } = {}) {
-      const ter = await ctx.db.one('select t.id, t.level, t.country_id from territories t where t.id=$1 and t.active', [b.territoryId]);
+      // Les invitations peuvent cibler un territoire même si le pays n'est pas ouvert au public
+      const ter = skipPayment
+        ? await ctx.db.one('select t.id, t.level, t.country_id from territories t where t.id=$1', [b.territoryId])
+        : await ctx.db.one('select t.id, t.level, t.country_id from territories t where t.id=$1 and t.active', [b.territoryId]);
       if (!ter || ter.level !== 3) throw bad('Choisissez un arrondissement valide');
       const country = await ctx.geo.countryById(ter.country_id);
-      if (!country.active) throw conflict('Les adh\u00e9sions ne sont pas ouvertes pour ce pays', 'COUNTRY_CLOSED');
+      // Les invitations (skipPayment=true) ignorent la restriction "pays actif"
+      if (!country.active && !skipPayment) throw conflict('Les adh\u00e9sions ne sont pas ouvertes pour ce pays', 'COUNTRY_CLOSED');
       const fee = await ctx.geo.feeFor(country);
       if (!fee && !skipPayment) throw conflict('Le montant des droits d\u2019adh\u00e9sion n\u2019est pas encore d\u00e9fini pour ce pays', 'FEE_UNDEFINED');
       const phone = b.phone ? normPhone(b.phone, country.phone_prefix) : null;
