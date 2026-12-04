@@ -73,7 +73,7 @@ export function Header({ menu }) {
           <NavLink to="/appels">{t('nav.calls')}</NavLink>
         </nav>
         <span className="hide-sm">
-          <Btn to="/adherer" kind="strong" small>{t('nav.join')}</Btn>
+          {!user && <Btn to="/adherer" kind="strong" small>{t('nav.join')}</Btn>}
           <NavLink to={me.to}>{me.label}</NavLink>
         </span>
         <button className="theme-toggle" onClick={theme.cycle} aria-label={`${theme.label} (changer)`} title={theme.label}>{theme.icon}</button>
@@ -81,7 +81,7 @@ export function Header({ menu }) {
     </div>
     <div className={`mobile-menu ${mobile ? 'open' : ''}`} role="dialog" aria-modal="true" aria-label="Menu" aria-hidden={!mobile}>
       <div className="row between"><strong style={{ color: 'var(--ujam-jaune)', fontSize: 24 }}>UJAM</strong><button className="burger" aria-label={t('nav.closeMenu')} onClick={() => setMobile(false)}>✕</button></div>
-      <Btn to="/adherer" kind="strong" block style={{ margin: '20px 0' }}>{t('home.joinBtn')}</Btn>
+      {!user && <Btn to="/adherer" kind="strong" block style={{ margin: '20px 0' }}>{t('home.joinBtn')}</Btn>}
       <Link to={me.to}>{me.label}</Link>
       <div className="grp">{t('nav.news')}</div>{news.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
       <div className="grp">{t('nav.leadership')}</div>{leadItems.map((i) => <Link key={i.to} to={i.to}>{i.label}</Link>)}
