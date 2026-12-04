@@ -82,6 +82,8 @@ export function createPayments(ctx) {
       await ctx.notify({ userId: row.user_id ?? undefined, email: row.user_id ? undefined : row.payer_email, phone: row.user_id ? undefined : row.payer_phone, template: 'payment_paid', data: { amount: Number(row.amount).toLocaleString('fr-FR'), currency: row.currency, receipt: row.receipt_number, member_number: u?.member_number, url: ctx.cfg.appUrl + '/espace' }, dedupeKey: `paid:${row.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
       if (done.activated && u) await ctx.notify({ userId: u.id, template: 'welcome', data: { member_number: u.member_number }, dedupeKey: `welcome:${u.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
       for (const h of hooks) { try { await h(row); } catch (e) { console.error('Hook paiement en échec', e); } }
+      // Notifications d'activation aux responsables
+      if (done.activated && u) await notifyLeadership(row, u).catch((e) => console.error('[notifyLeadership]', e));
       return { payment: await api.get(paymentId), activated: done.activated };
     },
     async fail(paymentId, reason) {
@@ -243,6 +245,60 @@ export function createPayments(ctx) {
       if (!fee) throw conflict('Le montant des droits n’est pas défini pour ce pays');
       return ctx.db.tx((q) => api.create(q, { userId, purpose: 'adhesion', refType: 'user', refId: userId, amount: fee.amount, currency: fee.currency, countryId: country.id, payer: { name: `${u.first_name} ${u.last_name}`, email: u.email, phone: u.phone } }));
     },
+    /** Notifie les responsables concernés quand un membre est activé par paiement. */
+    async notifyLeadership(payment, member) {
+      const memberName = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
+      const memberNum  = member.member_number ?? '';
+      const countryId  = member.country_id;
+
+      // Récupérer le nom du pays
+      let countryName = '';
+      try { countryName = (await ctx.geo.countryById(countryId))?.name ?? ''; } catch { /* ok */ }
+
+      const msg = `Nouveau membre actif !\nNom : ${memberName}\nN° : ${memberNum}${countryName ? '\nPays : ' + countryName : ''}\nAdhésion réglée.`;
+
+      // Collecter les destinataires (dédupliquer par userId)
+      const seen = new Set();
+      const send = async (userId) => {
+        if (!userId || seen.has(userId)) return;
+        seen.add(userId);
+        const u = await ctx.db.one('select id, phone, status from users where id=$1', [userId]);
+        if (!u || u.status !== 'active' || !u.phone) return;
+        await ctx.notify({ userId: u.id, template: 'member_activated_notif', data: { memberName, memberNum, countryName }, channels: ['whatsapp'], dedupeKey: `activ_notif:${payment.id}:${u.id}`, immediate: true }).catch(() => {});
+      };
+
+      // 1. Super-administrateurs (is_root)
+      const roots = await ctx.db.query(`select id from users where is_root=true and status='active' and phone is not null`);
+      for (const r of roots) await send(r.id);
+
+      // 2. Leadership global (rôle 'leadership' scope global)
+      const leads = await ctx.db.query(`select distinct user_id id from role_assignments where role='leadership' and scope_type='global' and revoked_at is null`);
+      for (const r of leads) await send(r.id);
+
+      // 3. Administrateur national du pays du membre
+      if (countryId) {
+        const nationals = await ctx.db.query(`select distinct user_id id from role_assignments where role='national_admin' and scope_type='country' and scope_id=$1 and revoked_at is null`, [countryId]);
+        for (const r of nationals) await send(r.id);
+
+        // 4. Président du bureau national du pays (mandat actif, poste contenant 'président' dans le titre)
+        const presidents = await ctx.db.query(
+          `select distinct m.user_id id
+           from mandates m
+           join positions p on p.id = m.position_id
+           join bureaus b on b.id = m.bureau_id
+           where b.level = 'national'
+             and b.country_id = $1
+             and b.status <> 'archived'
+             and m.status = 'active'
+             and lower(p.title) like '%pr%sident%'`,
+          [countryId]
+        );
+        for (const r of presidents) await send(r.id);
+      }
+    },
+
+    async notifyLeadership(row, u) { return api.notifyLeadership(row, u); },
+
   };
   return api;
 }

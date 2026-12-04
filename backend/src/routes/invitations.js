@@ -264,6 +264,8 @@ export function invitationRoutes(ctx, r) {
       data: { name: user.first_name, member_number: user.member_number },
       channels: ['email', 'whatsapp', 'inapp'],
     });
+    // Notifier les responsables
+    await ctx.payments.notifyLeadership({ id: inv.id, country_id: user.country_id }, user).catch(() => {});
 
     res.json({ ok: true, member_number: activated.member_number });
   }));

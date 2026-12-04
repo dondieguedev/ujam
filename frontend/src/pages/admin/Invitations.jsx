@@ -113,7 +113,7 @@ function CreateInvitationModal({ onClose }) {
           <Input label="Téléphone WhatsApp" value={f.phone} onChange={set('phone')} hint="Facultatif si e-mail renseigné (format international : +229...)" />
 
           <div className="field">
-            <label>Territoire (facultatif — pré-rempli dans le formulaire)</label>
+            <label>Territoire (facultatif - pré-rempli dans le formulaire)</label>
             <TerritoryPicker value={f.terr} onChange={(terr) => setF({ ...f, terr })} onlyActive />
           </div>
 

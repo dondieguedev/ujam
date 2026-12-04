@@ -133,7 +133,7 @@ function InvitationForm({ inv, token, refresh }) {
         {inv.territory_name && (
           <Alert kind="">
             Vous avez été invité(e) à rejoindre l'UJAM
-            {inv.country_name ? ` — ${inv.country_name}` : ''}.
+            {inv.country_name ? ` - ${inv.country_name}` : ''}.
             {!inv.require_payment && <> <strong>Aucun frais d'adhésion ne vous sera demandé.</strong></>}
           </Alert>
         )}
@@ -141,7 +141,7 @@ function InvitationForm({ inv, token, refresh }) {
         {err && <Alert kind="err">{err}</Alert>}
         {info && <Alert kind="ok">{info}</Alert>}
 
-        {/* Étape 0 — Identité */}
+        {/* Étape 0 - Identité */}
         {f.step === 0 && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Vos informations</h2>
@@ -159,7 +159,7 @@ function InvitationForm({ inv, token, refresh }) {
           </div>
         )}
 
-        {/* Étape 1 — Contact */}
+        {/* Étape 1 - Contact */}
         {f.step === 1 && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Vos coordonnées</h2>
@@ -187,7 +187,7 @@ function InvitationForm({ inv, token, refresh }) {
           </div>
         )}
 
-        {/* Étape 2 — Certification */}
+        {/* Étape 2 - Certification */}
         {f.step === 2 && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Certification</h2>
@@ -205,7 +205,7 @@ function InvitationForm({ inv, token, refresh }) {
           </div>
         )}
 
-        {/* Étape 3 — Vérification OTP */}
+        {/* Étape 3 - Vérification OTP */}
         {f.step === 3 && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Vérification de vos contacts</h2>
@@ -213,7 +213,7 @@ function InvitationForm({ inv, token, refresh }) {
 
             <div className="card mt" style={{ border: emailVerified ? '2px solid var(--link)' : '2px solid var(--ujam-ligne)' }}>
               <h3 style={{ fontSize: 18 }}>1. Code reçu par e-mail</h3>
-              <p>Envoyé à <b>{f.email}</b>{done?.member_number ? <> — N° UJAM : <b>{done.member_number}</b></> : ''}.</p>
+              <p>Envoyé à <b>{f.email}</b>{done?.member_number ? <> - N° UJAM : <b>{done.member_number}</b></> : ''}.</p>
               {emailVerified
                 ? <Alert kind="ok">Adresse e-mail vérifiée</Alert>
                 : <>
@@ -236,7 +236,7 @@ function InvitationForm({ inv, token, refresh }) {
           </div>
         )}
 
-        {/* Étape 4 — Paiement (si requis) */}
+        {/* Étape 4 - Paiement (si requis) */}
         {f.step === 4 && inv.require_payment && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Paiement des droits d'adhésion</h2>
@@ -244,7 +244,7 @@ function InvitationForm({ inv, token, refresh }) {
           </div>
         )}
 
-        {/* Étape 4 — Compte activé (sans paiement) */}
+        {/* Étape 4 - Compte activé (sans paiement) */}
         {f.step === 4 && !inv.require_payment && (
           <div className="card">
             <Alert kind="ok"><strong>Bienvenue ! Votre compte est actif.</strong><br />Numéro UJAM : <b>{done?.member_number}</b></Alert>
