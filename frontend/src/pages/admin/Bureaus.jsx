@@ -10,26 +10,101 @@ const LV = { coordination: 'Coordination', national: 'National', departmental: '
 export default function Bureaus() {
   const { l } = useLang();
   const { can } = useAuth();
-  const [level, setLevel] = useState(''), [search, setSearch] = useState(''), [sel, setSel] = useState(null), [creating, setCreating] = useState(false);
-  const st = useAsync(() => api.get('/admin/bureaus' + qs({ level })), [level]);
+
+  const [level, setLevel]       = useState('');
+  const [search, setSearch]     = useState('');
+  const [countryId, setCountryId] = useState('');
+  const [depId, setDepId]       = useState('');
+  const [comId, setComId]       = useState('');
+  const [arrId, setArrId]       = useState('');
+  const [sel, setSel]           = useState(null);
+  const [creating, setCreating] = useState(false);
+
+  // Niveaux qui nécessitent des filtres géographiques sous-nationaux
+  const needsGeo = ['departmental', 'communal', 'territorial'].includes(level);
+
+  // Données de référence
+  const countries = useAsync(() => api.get('/admin/countries'), []);
+  const country   = (countries.data ?? []).find((c) => c.id === countryId);
+  const labels    = country?.level_labels ?? ['Département', 'Commune', 'Arrondissement'];
+  const iso       = country?.iso2;
+  const tree      = useAsync(() => (iso ? api.get(`/public/territories/${iso}`) : Promise.resolve([])), [iso]);
+  const t         = tree.data ?? [];
+
+  const deps  = t.filter((u) => u.level === 1);
+  const coms  = t.filter((u) => u.level === 2 && u.parent_id === depId);
+  const arrs  = t.filter((u) => u.level === 3 && u.parent_id === comId);
+
+  // Résolution du territoryId à envoyer à l'API
+  const filterTerritoryId =
+    level === 'territorial' ? (arrId || comId || depId || null) :
+    level === 'communal'    ? (comId || depId || null) :
+    level === 'departmental'? (depId || null) : null;
+
+  // Appel API avec tous les filtres disponibles
+  const st = useAsync(() => api.get('/admin/bureaus' + qs({
+    level:      level     || undefined,
+    countryId:  countryId || undefined,
+    territoryId: filterTerritoryId || undefined,
+  })), [level, countryId, filterTerritoryId]);
+
+  const resetGeo = () => { setCountryId(''); setDepId(''); setComId(''); setArrId(''); setSearch(''); };
+  const changeLevel = (v) => { setLevel(v); resetGeo(); };
+
   return <><h1>{l('Bureaux et mandats', 'Bureaus & mandates')}</h1>
     <div className="filters">
-      <Select label="Niveau" value={level} onChange={(e) => { setLevel(e.target.value); setSearch(''); }} placeholder="Tous les niveaux" options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
+      {/* Niveau */}
+      <Select label="Niveau" value={level} onChange={(e) => changeLevel(e.target.value)}
+        placeholder="Tous les niveaux" options={Object.entries(LV).map(([value, label]) => ({ value, label }))} />
+
+      {/* Recherche textuelle */}
       <Input label="Rechercher" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nom du bureau…" />
+
+      {/* Filtres géographiques - uniquement pour niveaux sous-nationaux */}
+      {needsGeo && <>
+        <Select label="Pays" value={countryId}
+          onChange={(e) => { setCountryId(e.target.value); setDepId(''); setComId(''); setArrId(''); }}
+          placeholder="Tous les pays"
+          options={(countries.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
+
+        {countryId && deps.length > 0 && (
+          <Select label={labels[0]} value={depId}
+            onChange={(e) => { setDepId(e.target.value); setComId(''); setArrId(''); }}
+            placeholder={`Tous : ${labels[0].toLowerCase()}s`}
+            options={deps.map((u) => ({ value: u.id, label: u.name }))} />
+        )}
+
+        {depId && coms.length > 0 && ['communal', 'territorial'].includes(level) && (
+          <Select label={labels[1]} value={comId}
+            onChange={(e) => { setComId(e.target.value); setArrId(''); }}
+            placeholder={`Tous : ${labels[1].toLowerCase()}s`}
+            options={coms.map((u) => ({ value: u.id, label: u.name }))} />
+        )}
+
+        {comId && arrs.length > 0 && level === 'territorial' && (
+          <Select label={labels[2]} value={arrId}
+            onChange={(e) => setArrId(e.target.value)}
+            placeholder={`Tous : ${labels[2].toLowerCase()}s`}
+            options={arrs.map((u) => ({ value: u.id, label: u.name }))} />
+        )}
+      </>}
+
       {can('bureau.manage') && <div><Btn onClick={() => setCreating(true)}>Créer un bureau</Btn></div>}
     </div>
+
     <Async state={st} empty="Aucun bureau dans votre périmètre.">{(d) => {
       const q = search.trim().toLowerCase();
       const rows = q ? d.filter((b) => b.name.toLowerCase().includes(q)) : d;
       return <Table rows={rows} onRow={setSel} empty="Aucun résultat pour cette recherche." cols={[
-        { label: 'Bureau', render: (b) => <b>{b.name}</b> },
-        { label: 'Niveau', render: (b) => LV[b.level] },
+        { label: 'Bureau',      render: (b) => <b>{b.name}</b> },
+        { label: 'Niveau',      render: (b) => LV[b.level] },
         { label: 'Composition', render: (b) => `${b.filled} / ${b.seats_total}` },
-        { label: 'Mandat', render: (b) => b.rule.term_years ? `${b.rule.term_years} ans${b.rule.max_renewals != null ? `, renouvelable ${b.rule.max_renewals} fois` : ''}` : 'à définir' },
-        { label: 'État', render: (b) => b.complete ? <Badge kind="ok">Complet</Badge> : <Badge kind="warn">Incomplet</Badge> },
-        { label: 'Échéances', render: (b) => b.expiring ? <Badge kind="warn">{b.expiring} sous 90 j</Badge> : '-' },
+        { label: 'Mandat',      render: (b) => b.rule.term_years ? `${b.rule.term_years} ans${b.rule.max_renewals != null ? `, renouvelable ${b.rule.max_renewals} fois` : ''}` : 'à définir' },
+        { label: 'État',        render: (b) => b.complete ? <Badge kind="ok">Complet</Badge> : <Badge kind="warn">Incomplet</Badge> },
+        { label: 'Échéances',   render: (b) => b.expiring ? <Badge kind="warn">{b.expiring} sous 90 j</Badge> : '-' },
       ]} />;
     }}</Async>
+
     {sel && <BureauModal id={sel.id} onClose={() => { setSel(null); st.reload(); }} onUpdate={() => st.reload()} />}
     {creating && <CreateModal onClose={() => { setCreating(false); st.reload(); }} />}
   </>;

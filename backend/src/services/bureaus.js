@@ -57,12 +57,13 @@ export function createBureaus(ctx) {
       const cap = rule.max_members ?? seatsTotal;
       return { ...b, rule, positions, mandates, seats_total: seatsTotal, filled: mandates.length, complete: mandates.length >= Math.min(seatsTotal, cap), expiring: mandates.filter((m) => new Date(m.end_date) < addDays(new Date(), 90)).length };
     },
-    async list({ level, countryId, territoryIds, limit = 100 }) {
+    async list({ level, countryId, territoryIds, filterTerritoryId, limit = 100 }) {
       const where = ['b.status<>\'archived\''], params = [];
       const p = (v) => { params.push(v); return `$${params.length}`; };
       if (level) where.push(`b.level=${p(level)}`);
       if (countryId) where.push(`b.country_id=${p(countryId)}`);
       if (territoryIds) where.push(`b.territory_id = any(${p(territoryIds)}::uuid[])`);
+      if (filterTerritoryId && !territoryIds) where.push(`b.territory_id=${p(filterTerritoryId)}`);
       const rows = await ctx.db.query(`select b.id from bureaus b where ${where.join(' and ')} order by b.level, b.name limit ${p(limit)}`, params);
       return Promise.all(rows.map((r) => api.get(r.id)));
     },

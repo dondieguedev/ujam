@@ -29,13 +29,13 @@ export function governanceRoutes(ctx, r) {
   /* ---------- Administration des bureaux ---------- */
   r.get('/admin/bureaus', wrap(async (req, res) => {
     const u = need(req); await ctx.rbac.assert(u, 'users.view');
-    const q = parse(z.object({ level: z.string().optional(), countryId: z.string().optional() }), req.query);
+    const q = parse(z.object({ level: z.string().optional(), countryId: z.string().optional(), territoryId: z.string().optional() }), req.query);
     const scope = await ctx.rbac.scopeFor(u, 'users.view');
     let list;
-    if (scope.global) list = await ctx.bureaus.list({ level: q.level, countryId: q.countryId });
+    if (scope.global) list = await ctx.bureaus.list({ level: q.level, countryId: q.countryId, filterTerritoryId: q.territoryId });
     else {
-      const a = await ctx.bureaus.list({ level: q.level, countryId: q.countryId, territoryIds: scope.territoryIds.length ? scope.territoryIds : ['00000000-0000-0000-0000-000000000000'] });
-      const b = scope.countryIds.length ? (await ctx.bureaus.list({ level: q.level })).filter((x) => scope.countryIds.includes(x.country_id)) : [];
+      const a = await ctx.bureaus.list({ level: q.level, countryId: q.countryId, filterTerritoryId: q.territoryId, territoryIds: scope.territoryIds.length ? scope.territoryIds : ['00000000-0000-0000-0000-000000000000'] });
+      const b = scope.countryIds.length ? (await ctx.bureaus.list({ level: q.level, filterTerritoryId: q.territoryId })).filter((x) => scope.countryIds.includes(x.country_id)) : [];
       list = [...new Map([...a, ...b].map((x) => [x.id, x])).values()];
     }
     res.json(list);
