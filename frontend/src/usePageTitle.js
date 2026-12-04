@@ -39,6 +39,7 @@ function getTitle(path, t, lang) {
   if (path.startsWith('/p/confidentialite')) return en ? 'Privacy' : 'Politique de confidentialité';
   if (path.startsWith('/p/mentions-legales'))return en ? 'Legal notice' : 'Mentions légales';
   if (path.startsWith('/p/'))               return en ? 'Page' : 'Page';
+  if (path.startsWith('/invitation/'))       return en ? 'Invitation' : 'Invitation UJAM';
   if (path.startsWith('/verification/'))     return en ? 'Member verification' : 'Vérification membre';
 
   // Espace membre
@@ -53,6 +54,7 @@ function getTitle(path, t, lang) {
   // Admin
   if (path === '/admin')                     return en ? 'Dashboard' : 'Tableau de bord';
   if (path === '/admin/membres')             return en ? 'Members' : 'Membres';
+  if (path === '/admin/invitations')         return en ? 'Invitations' : 'Invitations';
   if (path === '/admin/paiements')           return en ? 'Payments' : 'Paiements';
   if (path === '/admin/bureaux')             return en ? 'Bureaus' : 'Bureaux et mandats';
   if (path.startsWith('/admin/appels'))      return en ? 'Calls' : 'Appels à candidature';
