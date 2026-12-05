@@ -30,11 +30,12 @@ export function Header({ menu }) {
   const has = (slug) => !menu || pages.has(slug);
 
   const lead = [
-    ['leadership-biographie', t('nav.biography')],
+    { to: '/leadership', label: t('nav.biography') },
     ['leadership-role', t('nav.role')],
     ['leadership-serment', t('nav.oath')],
     ['leadership-phrases', t('nav.phrases')],
-  ].filter(([s]) => has(s)).map(([s, l]) => ({ to: `/p/${s}`, label: l }));
+  ].filter((i) => Array.isArray(i) ? has(i[0]) : true)
+   .map((i) => Array.isArray(i) ? { to: `/p/${i[0]}`, label: i[1] } : i);
 
   const news = [
     { to: `/actualites?categorie=communique`, label: t('nav.communique') },

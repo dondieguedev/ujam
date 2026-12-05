@@ -8,6 +8,37 @@ export function governanceRoutes(ctx, r) {
   const step = (req) => ctx.auth.requireStepUp(req.session);
   const bureauOf = async (id) => ctx.bureaus.get(id);
 
+  /* ---------- Leadership public (biographie, photo, bureau) ---------- */
+  r.get('/public/leadership', wrap(async (req, res) => {
+    const list = await ctx.bureaus.list({ level: 'leadership', limit: 10 });
+    const members = [];
+    for (const b of list) {
+      for (const m of b.mandates) {
+        const photoUrl = m.show_public && m.photo_file_id ? `/api/public/photos/${m.user_id}` : null;
+        members.push({
+          id:        m.user_id,
+          firstName: m.first_name,
+          lastName:  m.last_name,
+          name:      `${m.first_name} ${m.last_name}`.trim(),
+          position:  b.positions.find((p) => p.id === m.position_id)?.title ?? null,
+          positionKey: b.positions.find((p) => p.id === m.position_id)?.key ?? null,
+          bio:       m.show_public ? (m.bio ?? null) : null,
+          photo:     photoUrl,
+          sex:       m.sex ?? 'X',
+          bureauName: b.name,
+          endDate:   m.end_date,
+        });
+      }
+    }
+    // Trier : président en premier (clé contient 'president' ou sort 0)
+    members.sort((a, b) => {
+      const ap = /pr.sident|president|sg|secretaire_general/i.test(a.positionKey ?? a.position ?? '') ? 0 : 1;
+      const bp = /pr.sident|president|sg|secretaire_general/i.test(b.positionKey ?? b.position ?? '') ? 0 : 1;
+      return ap - bp;
+    });
+    res.json(members);
+  }));
+
   /* ---------- Institutions publiques ---------- */
   r.get('/public/institutions', wrap(async (req, res) => {
     const country = req.query.country ? await ctx.geo.countryByIso(req.query.country) : null;

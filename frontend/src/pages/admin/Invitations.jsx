@@ -92,7 +92,7 @@ function InvitationDetail({ id, onClose, isRoot }) {
   const forceActivate = async () => {
     try {
       const r = await api.post(`/admin/invitations/${id}/force-activate`);
-      toast(r.already ? 'Compte déjà actif' : `Compte activé — N° ${r.member_number}`);
+      toast(r.already ? 'Compte déjà actif' : `Compte activé - N° ${r.member_number}`);
       st.reload();
     } catch (e) { toast(e.message, 'err'); }
   };
