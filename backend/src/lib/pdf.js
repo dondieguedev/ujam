@@ -74,9 +74,6 @@ const I18N = {
     inactive:    'INACTIF',
     expiry:      'Date d\u2019expiration :',
     scan:        'Scanner pour v\u00e9rifier',
-    holder:      'TITULAIRE',
-    sexF:        'F\u00e9minin',
-    sexM:        'Masculin',
     republic:    'R\u00e9publique du',
   },
   en: {
@@ -96,16 +93,46 @@ const I18N = {
     inactive:    'INACTIVE',
     expiry:      'Expiry date:',
     scan:        'Scan to verify',
-    holder:      'HOLDER',
-    sexF:        'Female',
-    sexM:        'Male',
     republic:    'Republic of',
   },
 };
 
+/* ─── Repères de diagnostic ───
+   NON CHARGÉ    : la valeur n'est pas arrivée jusqu'au PDF
+   DATE INVALIDE : la valeur est arrivée mais n'est pas une date lisible
+   NA            : la valeur est arrivée mais ne tient pas dans l'espace prévu */
+const VERSION = 'DIAG-1';
+const MISSING = 'NON CHARG\u00c9';
+const BAD_DATE = 'DATE INVALIDE';
+
+const isEmpty = (v) => v === undefined || v === null || String(v).trim() === '';
+
+function put(doc, key, value, x, y, width, { font = 'Helvetica', size = 8.5, min = 5, color = C.nuit, maxY = Infinity } = {}) {
+  const missing = isEmpty(value);
+  let text = missing ? MISSING : String(value);
+  let fs = size;
+  doc.font(font).fontSize(fs);
+  // Réduit la police avant de déclarer que le texte ne tient pas
+  while (doc.widthOfString(text) > width && fs > min) {
+    fs = Math.max(min, fs - 0.25);
+    doc.fontSize(fs);
+  }
+  let fill = missing || text === BAD_DATE ? C.rouge : color;
+  if (doc.widthOfString(text) > width || y + fs > maxY) {
+    console.log(`[carte] NA ${key} : "${text}" largeur=${doc.widthOfString(text).toFixed(1)}/${width.toFixed(1)} y=${y.toFixed(1)} maxY=${maxY}`);
+    text = 'NA';
+    fill = C.or;
+    y = Math.min(y, maxY - fs);
+  } else if (missing) {
+    console.log(`[carte] NON CHARG\u00c9 ${key}`);
+  }
+  doc.fillColor(fill).text(text, x, y, { lineBreak: false });
+}
+
 function fmtDateLong(d, lang) {
-  if (!d) return '';
+  if (isEmpty(d)) return '';
   const dt = new Date(d);
+  if (isNaN(dt)) return BAD_DATE;
   if (lang === 'en') {
     const months = ['January','February','March','April','May','June',
                     'July','August','September','October','November','December'];
@@ -117,14 +144,10 @@ function fmtDateLong(d, lang) {
 }
 
 function fmtDateShort(d) {
-  if (!d) return '';
+  if (isEmpty(d)) return '';
   const dt = new Date(d);
+  if (isNaN(dt)) return BAD_DATE;
   return `${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`;
-}
-
-function fmtSex(s, lang) {
-  const t = I18N[lang] ?? I18N.fr;
-  return s === 'F' ? t.sexF : s === 'M' ? t.sexM : '';
 }
 
 // Nettoyage MRZ
@@ -200,6 +223,16 @@ export async function memberCardPdf({
   const doc = new PDFDocument({ size: [W, H], margin: 0 });
   const t = I18N[lang] ?? I18N.fr;
 
+  console.log(`[carte] ${VERSION} mandats re\u00e7us :`, JSON.stringify(mandates));
+
+  // Accepte les noms bruts (pos_title...) et normalisés (position...)
+  const list = (Array.isArray(mandates) ? mandates : []).map((m) => ({
+    position: m.position || m.pos_title,
+    bureau:   m.bureau || m.bureau_name,
+    endDate:  m.end_date || m.mandate_end,
+  }));
+  const expiry = list.find((m) => m.endDate)?.endDate;
+
   const [flagBuf, logoBuf] = await Promise.all([fetchFlag(iso2), fetchLogo(frontendUrl)]);
 
   doc.rect(0, 0, W, H).fill('#FFFFFF');
@@ -246,11 +279,11 @@ export async function memberCardPdf({
 
   doc.fillColor(C.gris).font('Helvetica').fontSize(6.5)
      .text(`${t.cardNo}  `, 8, NUM_Y + 5, { continued: true });
-  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5).text(cardNumber ?? '');
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5).text(cardNumber || MISSING);
 
   doc.fillColor(C.nuit).font('Helvetica').fontSize(6.5)
      .text(t.idNo, W/2, NUM_Y + 5, { continued: true });
-  doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(7.5).text(memberId ?? '');
+  doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(7.5).text(memberId || MISSING);
 
   // ── Corps ────────────────────────────────────────
   const BODY_Y = NUM_Y + NUM_H + 1;
@@ -273,24 +306,22 @@ export async function memberCardPdf({
     doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.gris).stroke();
   }
 
-  if (mandates.length > 0) {
-    const my0 = PH_Y + PH_H + 5;
-    const maxY = BODY_Y + BODY_H - 5;
-    doc.rect(PH_X, my0 - 1, PH_W, 0.5).fill(C.or);
-    let my = my0 + 3;
-    for (const m of mandates.slice(0, 2)) {
-      if (my + 8 > maxY) break;
-      doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(7)
-         .text(String(m.position ?? ''), PH_X, my, { width: PH_W, lineBreak: false });
-      my += 9;
-      if (my + 7 <= maxY && m.bureau) {
-        doc.fillColor(C.gris).font('Helvetica').fontSize(6)
-           .text(String(m.bureau ?? ''), PH_X, my, { width: PH_W, lineBreak: false });
-        my += 8;
-      }
-      my += 2;
-    }
-  }
+  // Poste et bureau sous la photo (toujours affichés pour le diagnostic)
+  const maxY = BODY_Y + BODY_H - 10;
+  let my = PH_Y + PH_H + 5;
+  doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
+  my += 3;
+  const shown = list.length ? list.slice(0, 2) : [{}];
+  shown.forEach((m, i) => {
+    put(doc, `poste ${i + 1}`, m.position, PH_X, my, PH_W,
+        { font: 'Helvetica-Bold', size: 7, min: 4.5, color: C.bleu, maxY });
+    my += 9;
+    put(doc, `bureau ${i + 1}`, m.bureau, PH_X, my, PH_W,
+        { size: 6, min: 4.5, color: C.gris, maxY });
+    my += 10;
+  });
+  doc.fillColor(C.gris).font('Helvetica').fontSize(4)
+     .text(VERSION, PH_X, BODY_Y + BODY_H - 6, { lineBreak: false });
 
   doc.rect(COL1_W, BODY_Y, 0.5, BODY_H).fill(C.ligne);
 
@@ -305,23 +336,21 @@ export async function memberCardPdf({
   const lbl = levelLabels ?? ['D\u00e9partement', 'Commune', 'Arrondissement'];
 
   const ROWS = [
-    [t.name,        (lastName ?? '').toUpperCase(),   t.firstName,   firstName ?? ''],
-    [t.birthDate,   fmtDateLong(birthDate, lang),     t.birthPlace,  birthPlace ?? ''],
-    [t.nationality, nationality ?? '',                t.country,     country ?? ''],
-    [lbl[0],        territory?.level1 ?? '',          lbl[1],        territory?.level2 ?? ''],
-    [lbl[2],        territory?.level3 ?? '',          t.memberSince, since ? fmtDateShort(since) : ''],
+    [t.name,        (lastName ?? '').toUpperCase(),   t.firstName,   firstName],
+    [t.birthDate,   fmtDateLong(birthDate, lang),     t.birthPlace,  birthPlace],
+    [t.nationality, nationality,                      t.country,     country],
+    [lbl[0],        territory?.level1,                lbl[1],        territory?.level2],
+    [lbl[2],        territory?.level3,                t.memberSince, fmtDateShort(since)],
   ];
 
   ROWS.forEach(([lLabel, lVal, rLabel, rVal], i) => {
     const ry = BODY_Y + 10 + i * 30;
     doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
-       .text(`${lLabel} :`, COL2_X, ry, { width: SC_L_W, lineBreak: false });
-    doc.fillColor(C.nuit).font('Helvetica').fontSize(8.5)
-       .text(lVal, COL2_X, ry + 10, { width: SC_L_W, lineBreak: false });
+       .text(`${lLabel} :`, COL2_X, ry, { lineBreak: false });
+    put(doc, lLabel, lVal, COL2_X, ry + 10, SC_L_W);
     doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(7.5)
-       .text(`${rLabel} :`, SC_R_X, ry, { width: SC_R_W, lineBreak: false });
-    doc.fillColor(C.nuit).font('Helvetica').fontSize(8.5)
-       .text(rVal, SC_R_X, ry + 10, { width: SC_R_W, lineBreak: false });
+       .text(`${rLabel} :`, SC_R_X, ry, { lineBreak: false });
+    put(doc, rLabel, rVal, SC_R_X, ry + 10, SC_R_W);
   });
 
   doc.rect(W - QR_COL_W - 12, BODY_Y, 0.5, BODY_H).fill(C.ligne);
@@ -347,14 +376,11 @@ export async function memberCardPdf({
      .text(isActive ? t.active : t.inactive, QR_X, badgeY + 3.5, { width: QR_S, align: 'center' });
 
   // Date expiration
-  const firstMandate = mandates.find((m) => m.end_date);
   const expY = BODY_Y + BODY_H - 20;
   doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(6.5)
-     .text(t.expiry, QR_X, expY, { width: QR_S });
-  if (firstMandate) {
-    doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(8)
-       .text(fmtDateShort(firstMandate.end_date), QR_X, expY + 9, { width: QR_S });
-  }
+     .text(t.expiry, QR_X, expY, { lineBreak: false });
+  put(doc, 'expiration', fmtDateShort(expiry), QR_X, expY + 9, QR_S,
+      { font: 'Helvetica-Bold', size: 8, color: C.rouge });
 
   // ── Pied (fond bleu) ─────────────────────────────
   const FOOT_Y = H - FOOT_H;
@@ -367,7 +393,7 @@ export async function memberCardPdf({
   const MRZ_W = LOGO_RIGHT_X - 8 - MRZ_X;
   const MRZ_LEN = 58;
   const MRZ_FS = MRZ_W / (MRZ_LEN * 0.6);
-  const mrzLine = buildMrz({ lastName, firstName, country, expiry: firstMandate?.end_date, len: MRZ_LEN });
+  const mrzLine = buildMrz({ lastName, firstName, country, expiry, len: MRZ_LEN });
   doc.fillColor('#FFFFFF').font('Courier-Bold').fontSize(MRZ_FS)
      .text(mrzLine, MRZ_X, FOOT_Y + 2 + (FOOT_H - 2 - MRZ_FS) / 2, { width: MRZ_W + 20, lineBreak: false });
 
