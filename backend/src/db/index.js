@@ -509,7 +509,10 @@ async function createMysqlImpl(cfg) {
       const table = tableMatch?.[1];
       const whereMatch = baseSql.match(/\bwhere\b(.+)$/i);
 
-      await conn.query(baseSql, params);
+      const [result] = await conn.query(baseSql, params);
+
+      // Si aucune ligne affectée, retourner vide (crucial pour les claims atomiques)
+      if (result.affectedRows === 0) return { rows: [] };
 
       if (whereMatch && table) {
         const whereSql = whereMatch[0];
