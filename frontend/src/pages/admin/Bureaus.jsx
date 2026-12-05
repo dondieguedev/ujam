@@ -1,9 +1,96 @@
 import { useLang } from '../../i18n/useLang.js';
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { api, qs } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Badge, Btn, Card, Check, Field, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { MemberPicker, ReasonModal } from '../../admin.jsx';
+
+/* ── Modal de signature canvas (responsive mobile + desktop) ── */
+function SignatureModal({ onClose, onSave }) {
+  const canvasRef = useRef(null);
+  const drawing = useRef(false);
+  const lastPos = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#07161B';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  }, []);
+
+  const getPos = (e, canvas) => {
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width;
+    const scaleY = canvas.height / r.height;
+    if (e.touches) {
+      return { x: (e.touches[0].clientX - r.left) * scaleX, y: (e.touches[0].clientY - r.top) * scaleY };
+    }
+    return { x: (e.clientX - r.left) * scaleX, y: (e.clientY - r.top) * scaleY };
+  };
+
+  const start = (e) => {
+    e.preventDefault();
+    drawing.current = true;
+    const canvas = canvasRef.current;
+    lastPos.current = getPos(e, canvas);
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath();
+    ctx.moveTo(lastPos.current.x, lastPos.current.y);
+  };
+
+  const draw = (e) => {
+    e.preventDefault();
+    if (!drawing.current) return;
+    const canvas = canvasRef.current;
+    const pos = getPos(e, canvas);
+    const ctx = canvas.getContext('2d');
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+    lastPos.current = pos;
+  };
+
+  const stop = (e) => { e.preventDefault(); drawing.current = false; };
+
+  const clear = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const save = () => {
+    const canvas = canvasRef.current;
+    onSave(canvas.toDataURL('image/png'));
+  };
+
+  return (
+    <Modal title="Apposer la signature" onClose={onClose}>
+      <p className="soft" style={{ marginBottom: 12, fontSize: 14 }}>
+        Signez dans le cadre ci-dessous avec votre doigt (mobile) ou la souris.
+      </p>
+      <div style={{ border: '2px solid var(--border)', borderRadius: 10, overflow: 'hidden', background: '#fff', touchAction: 'none' }}>
+        <canvas
+          ref={canvasRef}
+          width={560}
+          height={180}
+          style={{ display: 'block', width: '100%', height: 'auto', cursor: 'crosshair' }}
+          onMouseDown={start} onMouseMove={draw} onMouseUp={stop} onMouseLeave={stop}
+          onTouchStart={start} onTouchMove={draw} onTouchEnd={stop}
+        />
+      </div>
+      <div className="row" style={{ marginTop: 14 }}>
+        <Btn kind="secondary" onClick={clear}>Effacer</Btn>
+        <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
+        <Btn onClick={save}>Valider la signature</Btn>
+      </div>
+    </Modal>
+  );
+}
 
 const LV = { coordination: 'Coordination', national: 'National', departmental: 'Départemental', communal: 'Communal', territorial: 'Territorial' };
 
@@ -286,11 +373,30 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
   const [rules, setRules] = useState(null);
   const [editPos, setEditPos] = useState(null);
 
+  // Décret
+  const [genDecret, setGenDecret] = useState(false);
+  const [sigOpen, setSigOpen] = useState(false);
+  const [sigData, setSigData] = useState(null);
+  const [sigDate, setSigDate] = useState('');
+
+  const resetNomination = () => {
+    setPos(null); setMember(null); setOverride('');
+    setGenDecret(false); setSigData(null); setSigDate('');
+  };
+
   const appoint = async () => {
     setErr('');
+    if (genDecret && !sigDate) return setErr('Indiquez la date de signature du décret.');
     try {
-      await api.post(`/admin/bureaus/${id}/appoint`, { positionId: pos.id, userId: member.id, ...(override ? { overrideReason: override } : {}) });
-      toast('Nomination enregistrée'); setPos(null); setMember(null); setOverride(''); st.reload();
+      const decreePayload = genDecret ? { generate: true, signatureImage: sigData || undefined, signatureDate: sigDate } : undefined;
+      const result = await api.post(`/admin/bureaus/${id}/appoint`, {
+        positionId: pos.id, userId: member.id,
+        startDate: (genDecret && sigDate) ? sigDate : undefined,
+        ...(override ? { overrideReason: override } : {}),
+        ...(decreePayload ? { decree: decreePayload } : {}),
+      });
+      toast(result.decree_number ? `Nomination enregistrée - Décret ${result.decree_number} publié` : 'Nomination enregistrée');
+      resetNomination(); st.reload();
     } catch (e) {
       setErr(e.message);
       if (e.code === 'MAX_TERMS' && user.is_root) setErr(e.message + ' Saisissez un motif de dérogation ci-dessous.');
@@ -340,15 +446,51 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
     ]} />
 
     {/* ── Nommer ── */}
-    {pos && <Card className="mt"><h4>Nommer : {pos.title}</h4>
+    {pos && <Card className="mt">
+      <h4 style={{ marginBottom: 12 }}>Nommer : {pos.title}</h4>
       {member
-        ? <p><b>{member.first_name} {member.last_name}</b> ({member.member_number}) <Btn small kind="secondary" onClick={() => setMember(null)}>Changer</Btn></p>
+        ? <p style={{ marginBottom: 8 }}><b>{member.first_name} {member.last_name}</b> ({member.member_number}) <Btn small kind="secondary" onClick={() => setMember(null)}>Changer</Btn></p>
         : <MemberPicker onPick={setMember} />}
+
       {user.is_root && <Input label="Motif de dérogation (si la limite de mandats est dépassée)" value={override} onChange={(e) => setOverride(e.target.value)} />}
-      <div className="row">
-        <Btn kind="secondary" onClick={() => setPos(null)}>Annuler</Btn>
-        <Btn disabled={!member} onClick={appoint}>Confirmer</Btn>
-      </div></Card>}
+
+      {/* Case décret */}
+      <Check
+        checked={genDecret}
+        onChange={(e) => { setGenDecret(e.target.checked); if (!e.target.checked) { setSigData(null); setSigDate(''); } }}
+        label="Générer le décret de nomination"
+      />
+
+      {genDecret && <div style={{ marginTop: 12, padding: '16px', background: 'var(--bg-section)', borderRadius: 10, border: '1px solid var(--border)' }}>
+        <Input
+          label="Date de signature du décret (= date de début du mandat)"
+          type="date"
+          value={sigDate}
+          onChange={(e) => setSigDate(e.target.value)}
+          max={new Date().toISOString().slice(0,10)}
+          hint="Doit être une date passée ou aujourd'hui"
+        />
+        <div style={{ marginTop: 10 }}>
+          <label style={{ fontWeight: 600, fontSize: 14, display: 'block', marginBottom: 6 }}>Signature</label>
+          {sigData
+            ? <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <img src={sigData} alt="signature" style={{ height: 48, border: '1px solid var(--border)', borderRadius: 6, background: '#fff' }} />
+                <Btn small kind="secondary" onClick={() => setSigOpen(true)}>Modifier</Btn>
+                <Btn small kind="secondary" onClick={() => setSigData(null)}>Effacer</Btn>
+              </div>
+            : <Btn kind="secondary" onClick={() => setSigOpen(true)}>✍ Apposer la signature</Btn>}
+        </div>
+      </div>}
+
+      <div className="row" style={{ marginTop: 16 }}>
+        <Btn kind="secondary" onClick={resetNomination}>Annuler</Btn>
+        <Btn disabled={!member || (genDecret && !sigDate)} onClick={appoint}>
+          {genDecret ? 'Confirmer et générer le décret' : 'Confirmer'}
+        </Btn>
+      </div>
+    </Card>}
+
+    {sigOpen && <SignatureModal onClose={() => setSigOpen(false)} onSave={(data) => { setSigData(data); setSigOpen(false); }} />}
 
     {/* ── Modifier poste ── */}
     {editPos && <Card className="mt"><h4>Modifier : {editPos.title}</h4>

@@ -158,7 +158,17 @@ export function governanceRoutes(ctx, r) {
   }));
   r.post('/admin/bureaus/:id/appoint', wrap(async (req, res) => {
     const u = need(req); const b = await bureauOf(req.params.id);
-    const body = parse(z.object({ positionId: uuidS, userId: uuidS, startDate: dateS.optional(), overrideReason: z.string().min(3).max(300).optional() }), req.body);
+    const body = parse(z.object({
+      positionId: uuidS,
+      userId: uuidS,
+      startDate: dateS.optional(),
+      overrideReason: z.string().min(3).max(300).optional(),
+      decree: z.object({
+        generate: z.boolean().default(false),
+        signatureImage: z.string().optional(), // base64 PNG du canvas
+        signatureDate: dateS.optional(),
+      }).optional(),
+    }), req.body);
     const pos = b.positions.find((p) => p.id === body.positionId);
     if (pos?.grants_role || body.overrideReason) await step(req);
     res.status(201).json(await ctx.bureaus.appoint(u, { bureauId: b.id, ...body }));

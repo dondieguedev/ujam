@@ -1,6 +1,7 @@
 import { bad, conflict, forbidden, notFound } from '../lib/errors.js';
 import { addDays, isoDate } from '../lib/util.js';
 import { LEVEL_ORDER, ROLES } from './rbac.js';
+import { decretPdf } from '../lib/pdf.js';
 
 const ROLE_SCOPE = { leadership: 'global', coordination_member: 'global', national_admin: 'country', treasurer: 'country', departmental_admin: 'territory', communal_admin: 'territory', arrondissement_lead: 'territory' };
 
@@ -133,7 +134,7 @@ export function createBureaus(ctx) {
     termNumber: async (x, bureau, userId) => (await x.one(`select count(*)::int n from mandates m join bureaus b on b.id=m.bureau_id where m.user_id=$1 and b.level=$2 and coalesce(b.country_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($3::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and coalesce(b.territory_id,'00000000-0000-0000-0000-000000000000'::uuid)=coalesce($4::uuid,'00000000-0000-0000-0000-000000000000'::uuid) and m.status<>'revoked'`, [userId, bureau.level, bureau.country_id, bureau.territory_id])).n + 1,
 
     /** Écrit un mandat (dans la transaction `q`) après contrôles ; crée le rôle associé au poste. */
-    async insertMandate(q, { bureau, position, userId, startDate, appointedBy, callId = null, candidacyId = null, overrideReason = null, actor = null }) {
+    async insertMandate(q, { bureau, position, userId, startDate, appointedBy, callId = null, candidacyId = null, overrideReason = null, actor = null, decree = null }) {
       const rule = await api.rule(bureau.level, bureau);
       const start = isoDate(startDate ?? new Date());
       const years = rule.term_years ?? 3;
@@ -149,11 +150,11 @@ export function createBureaus(ctx) {
       await ctx.audit({ actor, system: !actor, action: overrideReason ? 'mandate.override' : 'mandate.appoint', resourceType: 'mandate', resourceId: m.id, countryId: bureau.country_id, meta: { bureau: bureau.name, position: position.title, user: userId, term, call: callId }, reason: overrideReason }, q);
       await q.query(`update bureaus set status='active' where id=$1 and status='provisional' and (select count(*) from mandates where bureau_id=$1 and status='active') >= (select least(coalesce(sum(seats),0), coalesce($2::int, 999999)) from positions where bureau_id=$1)`, [bureau.id, rule.max_members]);
       await ctx.notify({ q, userId, template: 'mandate_appointed', data: { position: position.title, bureau: bureau.name, start, end: isoDate(d), term, role: position.grants_role ? (ROLES[position.grants_role]?.label ?? position.grants_role) : null }, dedupeKey: `mand:${m.id}`, channels: ['email', 'whatsapp', 'inapp'] });
-      return { ...m, start_date: start, end_date: isoDate(d) };
+      return { ...m, start_date: start, end_date: isoDate(d), _decree_params: decree ? { ...decree, startDate: start, endDate: isoDate(d), termYears: years, positionTitle: position.title, bureauName: bureau.name, bureauLevel: bureau.level, countryId: bureau.country_id, mandateId: m.id, actorId: actor?.id } : null };
     },
 
     /** Nomination manuelle par une autorité. */
-    async appoint(actor, { bureauId, positionId, userId, startDate, overrideReason }) {
+    async appoint(actor, { bureauId, positionId, userId, startDate, overrideReason, decree }) {
       const bureau = await api.get(bureauId);
       if (bureau.status === 'archived') throw conflict('Bureau archivé');
       if (!(await api.canManage(actor, bureau))) throw forbidden('Vous ne pouvez pas gérer ce bureau');
@@ -170,10 +171,63 @@ export function createBureaus(ctx) {
       const m = await ctx.db.tx(async (q) => {
         const locked = await q.one('select seats from positions where id=$1 for update', [positionId]);
         const filled = (await q.one(`select count(*)::int n from mandates where position_id=$1 and status='active'`, [positionId])).n;
-        if (filled >= locked.seats) throw conflict('Ce poste vient d’être pourvu');
-        return api.insertMandate(q, { bureau, position, userId: u.id, startDate, appointedBy: actor.id, overrideReason: soft ? overrideReason : null, actor });
+        if (filled >= locked.seats) throw conflict('Ce poste vient d'être pourvu');
+        return api.insertMandate(q, { bureau, position, userId: u.id, startDate, appointedBy: actor.id, overrideReason: soft ? overrideReason : null, actor, decree: decree?.generate ? decree : null });
       });
+
+      // Générer le décret hors transaction (PDF, article, fichier)
+      if (decree?.generate && m._decree_params) {
+        try {
+          const dp = m._decree_params;
+          const country = dp.countryId ? await ctx.geo.countryById(dp.countryId) : null;
+          const counterKey = `decret:${dp.bureauLevel}:${country?.iso2 ?? 'XX'}`;
+          const yr = new Date().getFullYear().toString().slice(-2);
+          const mo = String(new Date().getMonth() + 1).padStart(2, '0');
+          const counter = await ctx.db.one(
+            `insert into counters(name, last) values ($1, 1) on conflict (name) do update set last = counters.last + 1 returning last`,
+            [counterKey]
+          );
+          const num = String(counter.last).padStart(3, '0');
+          const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[dp.bureauLevel] ?? 'SN';
+          const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
+          const decretNumber = `N°${num}/${isoCode}/${levelCode}/${mo}-${yr}`;
+          const actorUser = await ctx.db.one('select first_name, last_name from users where id=$1', [dp.actorId ?? actor.id]);
+          const signatoryName = `${actorUser?.last_name ?? ''} ${actorUser?.first_name ?? ''}`.trim();
+          const posKey = bureau.positions.find((p) => p.id === positionId)?.key ?? '';
+          const signatoryTitle = posKey === 'president' || dp.bureauLevel === 'leadership'
+            ? `Le Président UJAM${country?.name ? '-' + country.name : ''}`
+            : 'Le Leadership UJAM';
+          const appointeeCivility = u.sex === 'F' ? 'Madame' : 'Monsieur';
+          const appointeeName = `${u.last_name ?? ''} ${u.first_name ?? ''}`.trim();
+          const site = await ctx.settings.get('site');
+          const pdfBuf = await decretPdf({
+            decretNumber, signatureDate: decree.signatureDate,
+            signatoryName, signatoryTitle,
+            signatureImage: decree.signatureImage || null,
+            appointeeName, appointeeCivility,
+            appointeeMemberNumber: u.member_number,
+            positionTitle: dp.positionTitle, bureauName: dp.bureauName, bureauLevel: dp.bureauLevel,
+            startDate: dp.startDate, endDate: dp.endDate, termYears: dp.termYears,
+            countryName: country?.name ?? '', iso2: country?.iso2 ?? null,
+            frontendUrl: ctx.cfg.frontendUrl,
+            siteConfig: { name: site.name, contact_email: site.contact_email, contact_phone: site.contact_phone },
+          });
+          const fileName = `decret-${decretNumber.replace(/[^A-Z0-9]/gi, '-')}.pdf`;
+          const fileRec = await ctx.files.save({
+            buffer: pdfBuf, originalName: fileName, ownerId: actor.id, purpose: 'decret',
+            encrypt: false, allowed: ['pdf'], maxMb: 10,
+          });
+          const articleTitle = `Décret de nomination : ${dp.positionTitle} - ${dp.bureauName}`;
+          const articleBody = `<p><strong>Décision ${decretNumber}</strong> portant nomination de ${appointeeCivility} ${appointeeName} au poste de ${dp.positionTitle} du ${dp.bureauName}.</p><p>Fait à Adjohoun, le ${new Date(decree.signatureDate || dp.startDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}.</p>`;
+          const article = await ctx.cms.createArticle(actor, { category: 'communique', title: articleTitle, body: articleBody, countryId: dp.countryId ?? null });
+          await ctx.cms.setArticleStatus(actor, article.id, 'published');
+          await ctx.db.query(`insert into article_attachments(article_id, file_id, label) values ($1,$2,$3)`, [article.id, fileRec.id, `Décret ${decretNumber}`]);
+          await ctx.db.query(`update mandates set decree_file_id=$1, decree_number=$2, decree_date=$3, decree_article_id=$4 where id=$5`, [fileRec.id, decretNumber, decree.signatureDate || dp.startDate, article.id, dp.mandateId]);
+          m.decree_number = decretNumber; m.decree_file_id = fileRec.id; m.decree_url = fileRec.url;
+        } catch (e) { console.error('[decret] Erreur génération décret:', e.message); }
+      }
       await ctx.outbox.process({});
+      delete m._decree_params;
       return m;
     },
     async endMandate(actor, mandateId, { reason, kind = 'ended' }) {

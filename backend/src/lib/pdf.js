@@ -406,3 +406,244 @@ export async function memberCardPdf({
 
   return toBuffer(doc);
 }
+
+/* ─── Décret de nomination A4 ─── */
+function fmtDateFr(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (isNaN(dt)) return String(d);
+  return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+function monthsFr(months) {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  if (y && m) return `${y} an${y > 1 ? 's' : ''} et ${m} mois`;
+  if (y) return `${y} an${y > 1 ? 's' : ''}`;
+  return `${m} mois`;
+}
+
+/**
+ * Génère le PDF d'un décret de nomination.
+ * @param {object} opts
+ * @param {string}  opts.decretNumber       - Numéro du décret (ex: N°007/UJAM-BJ/BN/Pr/SN/12-26)
+ * @param {string}  opts.signatureDate      - Date ISO de signature
+ * @param {string}  opts.signatoryName      - Nom complet du signataire
+ * @param {string}  opts.signatoryTitle     - Titre du signataire (ex: "Le Président UJAM-Bénin")
+ * @param {Buffer|null} opts.signatureImage - Image PNG de la signature
+ * @param {Buffer|null} opts.stampImage     - Tampon/cachet (optionnel)
+ * @param {string}  opts.appointeeName      - Nom de la personne nommée
+ * @param {string}  opts.appointeeCivility  - "Monsieur" / "Madame"
+ * @param {string}  opts.appointeeMemberNumber
+ * @param {string}  opts.positionTitle      - Poste (ex: "Gouverneur UJAM de la commune d'Abomey-Calavi")
+ * @param {string}  opts.bureauName         - Nom du bureau
+ * @param {string}  opts.bureauLevel        - leadership|national|communal|...
+ * @param {string}  opts.startDate          - Date ISO début de mandat
+ * @param {string}  opts.endDate            - Date ISO fin de mandat
+ * @param {number}  opts.termYears          - Durée en années
+ * @param {string}  opts.countryName        - Nom du pays
+ * @param {string}  opts.iso2               - Code ISO2 du pays
+ * @param {string}  opts.frontendUrl
+ * @param {object}  opts.siteConfig         - { name, contact_email, contact_phone, address }
+ * @param {string}  opts.articleTitle       - Titre de l'article CMS (optionnel, non utilisé dans PDF)
+ * @param {string[]} opts.precedentDecrees  - Décrets précédents référencés (optionnel)
+ */
+export async function decretPdf(opts) {
+  const {
+    decretNumber, signatureDate, signatoryName, signatoryTitle,
+    signatureImage, stampImage,
+    appointeeName, appointeeCivility = 'Monsieur', appointeeMemberNumber,
+    positionTitle, bureauName, bureauLevel,
+    startDate, endDate, termYears,
+    countryName = '', iso2,
+    frontendUrl, siteConfig = {},
+    precedentDecrees = [],
+  } = opts;
+
+  const [logo, flag] = await Promise.all([
+    fetchLogo(frontendUrl),
+    fetchFlag(iso2),
+  ]);
+
+  const doc = new PDFDocument({ size: 'A4', margin: 55, autoFirstPage: true });
+
+  const W = doc.page.width;   // 595
+  const M = 55;               // marge gauche/droite
+  const TW = W - M * 2;      // largeur texte
+
+  /* ── En-tête ── */
+  let headerY = M;
+
+  // Logo UJAM à gauche
+  if (logo) {
+    doc.image(logo, M, headerY, { width: 64, height: 64 });
+  }
+
+  // Drapeau du pays à droite
+  if (flag) {
+    doc.image(flag, W - M - 60, headerY, { width: 60, height: 40 });
+  }
+
+  // Titre organisation centré
+  const orgX = logo ? M + 70 : M;
+  const orgW = flag ? W - orgX - 70 : W - orgX - M;
+  doc.font('Helvetica-Bold').fontSize(11)
+     .fillColor(C.nuit)
+     .text(`Union des Jeunes d'Afrique et Madagascar${countryName ? ` du ${countryName}` : ''}`, orgX, headerY + 4, { width: orgW, align: 'center' });
+  if (countryName) {
+    doc.font('Helvetica-Bold').fontSize(11)
+       .text(`(UJAM${countryName ? `-${countryName}` : ''})`, orgX, headerY + 20, { width: orgW, align: 'center' });
+  }
+
+  // Adresse
+  const addr = siteConfig.address || 'Siège Social : Adjohoun, Arrondissement d\'Adjohoun Centre, Quartier Allanzounmè';
+  doc.font('Helvetica').fontSize(9).fillColor(C.gris)
+     .text(addr, orgX, headerY + 36, { width: orgW, align: 'center' });
+
+  doc.moveDown(0.3);
+  doc.y = Math.max(doc.y, headerY + 72);
+
+  // Ligne de séparation
+  doc.moveTo(M, doc.y).lineTo(W - M, doc.y).strokeColor(C.or).lineWidth(2).stroke();
+  doc.moveDown(0.6);
+
+  /* ── Numéro et titre du décret ── */
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(C.nuit)
+     .text(`Décision ${decretNumber}`, M, doc.y, { width: TW, align: 'center' });
+  doc.moveDown(0.3);
+
+  const decretTitle = `Portant Nomination ${_positionArticle(positionTitle, appointeeCivility)}`;
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(C.nuit)
+     .text(decretTitle, M, doc.y, { width: TW, align: 'center' });
+  doc.moveDown(0.8);
+
+  /* ── Autorité signataire (LE PRÉSIDENT / LE LEADERSHIP) ── */
+  const authority = signatoryTitle?.toUpperCase() || `LE PRÉSIDENT DE L'UJAM${countryName ? `-${countryName.toUpperCase()}` : ''}`;
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(C.nuit)
+     .text(authority + ',', M, doc.y, { width: TW, align: 'justified' });
+  doc.moveDown(0.6);
+
+  /* ── Visas ── */
+  const visas = [
+    `Vu l'Assemblée Constitutive de l'Union des Jeunes d'Afrique et Madagascar (UJAM) du 25 Juillet 2026 ;`,
+    `Vu l'Attestation de dépôt de l'Association Internationale « Union des Jeunes d'Afrique et Madagascar (UJAM) » au Ministère de l'Intérieur et de la Sécurité Publique du Bénin ;`,
+    `Vu les Statuts et Règlement Intérieur de l'UJAM ;`,
+    appointeeMemberNumber
+      ? `Vu l'Adhésion de ${appointeeCivility} ${appointeeName} à l'UJAM sous le N°${appointeeMemberNumber} au registre des Membres UJAM ;`
+      : `Vu la candidature de ${appointeeCivility} ${appointeeName} ;`,
+    `Vu la motivation et l'engagement de l'intéressé(e) au service de la jeunesse ;`,
+    ...precedentDecrees.map((d) => `Vu la ${d} ;`),
+    `Conformément à l'Article 21 des Statuts de l'UJAM ;`,
+  ];
+
+  doc.font('Helvetica').fontSize(10).fillColor(C.nuit);
+  for (const v of visas) {
+    doc.text(`- ${v}`, M, doc.y, { width: TW, align: 'justified', indent: 12 });
+    doc.moveDown(0.3);
+  }
+
+  doc.moveDown(0.3);
+  doc.font('Helvetica-Bold').fontSize(10).text('DÉCIDE :', M, doc.y, { width: TW });
+  doc.moveDown(0.4);
+
+  /* ── Articles ── */
+  const startFmt = fmtDateFr(startDate);
+  const endFmt   = fmtDateFr(endDate);
+  const durStr   = termYears ? `${termYears} an${termYears > 1 ? 's' : ''}` : '';
+  const monthStart = startDate ? new Date(startDate).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
+  const monthEnd   = endDate   ? new Date(endDate).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
+
+  const articles = [
+    `Article 1er : ${_authorityShort(signatoryTitle)} nomme ${appointeeCivility} ${appointeeName.toUpperCase().split(' ')[0]} ${appointeeName.split(' ').slice(1).join(' ')}, ${positionTitle}${bureauName ? ` du ${bureauName}` : ''}${durStr ? ` pour un mandat de ${durStr}${monthStart ? ` (${monthStart} – ${monthEnd})` : ''}` : ''}.`,
+    `Article 2 : L'intéressé(e) est chargé(e) de représenter l'UJAM dans son périmètre, d'assurer la coordination des activités et de veiller à l'exécution des orientations du bureau supérieur.`,
+    `Article 3 : L'intéressé(e) est tenu(e) d'exercer ses fonctions avec loyauté, responsabilité et dans le strict respect des Statuts et du Règlement intérieur de l'UJAM.`,
+    `Article 4 : La présente décision sera notifiée à l'intéressé(e), portée à la connaissance${countryName ? ` du Ministère de l'Intérieur de ${countryName}` : ' des autorités compétentes'}, communiquée aux membres UJAM, à la communauté et partout où besoin sera.`,
+    `Article 5 : La présente décision prend effet à compter de sa date de signature.`,
+  ];
+
+  doc.font('Helvetica').fontSize(10).fillColor(C.nuit);
+  for (const art of articles) {
+    const bold = art.match(/^(Article \w+)\s*:/);
+    if (bold) {
+      doc.font('Helvetica-Bold').text(bold[1] + ' :', M, doc.y, { continued: true, width: TW })
+         .font('Helvetica').text(' ' + art.slice(bold[0].length), { width: TW - 60, align: 'justified' });
+    } else {
+      doc.font('Helvetica').text(art, M, doc.y, { width: TW, align: 'justified' });
+    }
+    doc.moveDown(0.5);
+  }
+
+  /* ── Ampliation ── */
+  doc.moveDown(0.4);
+  doc.font('Helvetica-Bold').fontSize(10).text('Ampliation', M, doc.y);
+  doc.font('Helvetica').fontSize(10);
+  doc.text('Intéressé(e) : 01', M + 10, doc.y);
+  doc.text('Affiche : 02 (SG ; SN)', M + 10, doc.y);
+  if (bureauLevel === 'communal' || bureauLevel === 'departmental') {
+    doc.text(`Mairie : 01`, M + 10, doc.y);
+  }
+  doc.text('Archive : 02 (SG ; SN)', M + 10, doc.y);
+
+  /* ── Lieu et date ── */
+  doc.moveDown(0.8);
+  const signDateFmt = fmtDateFr(signatureDate || startDate);
+  doc.font('Helvetica').fontSize(10).fillColor(C.nuit)
+     .text(`Fait à Adjohoun, le ${signDateFmt}`, M, doc.y, { width: TW, align: 'right' });
+
+  doc.moveDown(0.5);
+
+  /* ── Signature ── */
+  const sigBlockX = W - M - 180;
+  doc.font('Helvetica-Bold').fontSize(10)
+     .text(signatoryTitle || 'Le Leadership UJAM', sigBlockX, doc.y, { width: 180, align: 'center' });
+  doc.moveDown(0.3);
+
+  if (stampImage) {
+    try {
+      doc.image(stampImage, sigBlockX + 10, doc.y, { width: 80, height: 80, opacity: 0.7 });
+    } catch { /* ok */ }
+  }
+
+  if (signatureImage) {
+    try {
+      const sigBuf = Buffer.isBuffer(signatureImage)
+        ? signatureImage
+        : Buffer.from(signatureImage.replace(/^data:image\/\w+;base64,/, ''), 'base64');
+      doc.image(sigBuf, sigBlockX + 20, doc.y, { width: 140, height: 60 });
+      doc.y += 65;
+    } catch { doc.moveDown(2); }
+  } else {
+    doc.moveDown(2);
+  }
+
+  doc.font('Helvetica-Bold').fontSize(10)
+     .text(signatoryName, sigBlockX, doc.y, { width: 180, align: 'center' });
+
+  /* ── Pied de page ── */
+  const FOOT_Y = doc.page.height - 46;
+  doc.moveTo(M, FOOT_Y - 8).lineTo(W - M, FOOT_Y - 8).strokeColor(C.or).lineWidth(1).stroke();
+  const footInfo = [
+    siteConfig.address || 'Carré N° ADJ/ALL/Z1/152, Maison AFFODEOU Rue Protestante',
+    siteConfig.contact_phone || '',
+    siteConfig.contact_email || '',
+  ].filter(Boolean).join('  ·  ');
+  doc.font('Helvetica').fontSize(8).fillColor(C.gris)
+     .text(footInfo, M, FOOT_Y, { width: TW, align: 'center' });
+
+  return toBuffer(doc);
+}
+
+function _positionArticle(posTitle, civility) {
+  if (!posTitle) return '';
+  const low = posTitle.toLowerCase();
+  if (low.includes('président')) return `du/de la ${posTitle}`;
+  if (low.includes('gouverneur')) return `du ${posTitle}`;
+  if (low.includes('secrétaire')) return `du/de la ${posTitle}`;
+  return `de ${posTitle}`;
+}
+
+function _authorityShort(signatoryTitle) {
+  if (!signatoryTitle) return 'Le Leadership UJAM';
+  if (signatoryTitle.toLowerCase().includes('président')) return 'Le Président UJAM';
+  return 'Le Leadership UJAM';
+}
