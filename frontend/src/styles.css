@@ -461,3 +461,66 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
   .partners-grid { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
   .partner-card { padding:18px; }
 }
+
+/* ===== Institutions - mise en page professionnelle ===== */
+
+/* Section par niveau hiérarchique */
+.inst-level-section { margin-bottom: 64px; }
+
+.inst-level-header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+.inst-level-bar { width: 6px; height: 48px; border-radius: 3px; flex-shrink: 0; }
+.inst-level-title { font-size: 32px; margin: 0; }
+
+/* Grille des bureaux */
+.inst-bureaux-grid { display: grid; gap: 28px; }
+.inst-cols-3 { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.inst-cols-2 { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); }
+
+/* Carte d'un bureau */
+.inst-bureau-card { background: var(--card); border: 2px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.inst-bureau-header { padding: 20px 24px 16px; border-left: 5px solid var(--accent); background: var(--bg-section); }
+.inst-bureau-name { font-size: 22px; margin: 0 0 4px; font-family: var(--font-title); color: var(--title); }
+.inst-bureau-country { display: block; }
+
+/* Grille des membres dans un bureau */
+.inst-members-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1px; background: var(--border); }
+
+/* Carte d'un membre */
+.inst-member-card { background: var(--card); padding: 20px 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.inst-member-prominent { background: var(--bg-section); }
+
+.inst-member-photo-wrap { flex-shrink: 0; }
+.inst-member-photo { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); display: block; }
+.inst-member-avatar { width: 90px; height: 90px; border-radius: 50%; background: var(--ujam-nuit); color: var(--ujam-jaune); display: flex; align-items: center; justify-content: center; font: 700 28px/1 var(--font-title); border: 3px solid var(--accent); flex-shrink: 0; }
+
+/* Pour le membre prominent (président), photo plus grande */
+.inst-member-prominent .inst-member-photo,
+.inst-member-prominent .inst-member-avatar { width: 110px; height: 110px; font-size: 34px; }
+
+.inst-member-body { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.inst-member-name { font-weight: 700; font-size: 17px; margin: 0; color: var(--text); }
+.inst-member-position { font-weight: 600; font-size: 14px; color: var(--link); margin: 0; }
+.inst-member-mandate { margin: 0; font-size: 13px; }
+.inst-member-bio { font-size: 14px; line-height: 1.5; margin: 4px 0 0; max-width: 28ch; }
+
+/* Responsive */
+@media (max-width: 1023px) {
+  .inst-cols-3 { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .inst-cols-2 { grid-template-columns: 1fr; }
+  .inst-members-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}
+
+@media (max-width: 767px) {
+  .inst-level-title { font-size: 26px; }
+  .inst-level-bar { height: 36px; }
+  .inst-cols-3 { grid-template-columns: 1fr; }
+  .inst-members-grid { grid-template-columns: repeat(2, 1fr); }
+  .inst-member-photo, .inst-member-avatar { width: 72px; height: 72px; font-size: 22px; }
+  .inst-member-prominent .inst-member-photo,
+  .inst-member-prominent .inst-member-avatar { width: 86px; height: 86px; font-size: 26px; }
+  .inst-member-name { font-size: 15px; }
+}
+
+@media (max-width: 480px) {
+  .inst-members-grid { grid-template-columns: 1fr; }
+}
