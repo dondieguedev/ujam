@@ -10,32 +10,45 @@ export function governanceRoutes(ctx, r) {
 
   /* ---------- Leadership public (biographie, photo, bureau) ---------- */
   r.get('/public/leadership', wrap(async (req, res) => {
-    const list = await ctx.bureaus.list({ level: 'leadership', limit: 10 });
+    // Chercher les membres avec rôle 'leadership' actif
+    const rows = await ctx.db.query(`
+      SELECT u.id, u.first_name, u.last_name, u.sex,
+             u.bio, u.show_public, u.photo_file_id,
+             u.status,
+             ra.role, ra.scope_type,
+             m.start_date, m.end_date,
+             p.title position_title, p.sort position_sort,
+             b.name bureau_name
+      FROM role_assignments ra
+      JOIN users u ON u.id = ra.user_id
+      LEFT JOIN mandates m ON m.user_id = u.id AND m.status = 'active'
+      LEFT JOIN positions p ON p.id = m.position_id
+      LEFT JOIN bureaus b ON b.id = m.bureau_id
+      WHERE ra.role = 'leadership'
+        AND ra.revoked_at IS NULL
+        AND u.status = 'active'
+      ORDER BY COALESCE(p.sort, 999), u.last_name
+    `);
+
+    // Dédupliquer par user (un user peut avoir plusieurs mandats)
+    const seen = new Set();
     const members = [];
-    for (const b of list) {
-      for (const m of b.mandates) {
-        const photoUrl = m.show_public && m.photo_file_id ? `/api/public/photos/${m.user_id}` : null;
-        members.push({
-          id:        m.user_id,
-          firstName: m.first_name,
-          lastName:  m.last_name,
-          name:      `${m.first_name} ${m.last_name}`.trim(),
-          position:  b.positions.find((p) => p.id === m.position_id)?.title ?? null,
-          positionKey: b.positions.find((p) => p.id === m.position_id)?.key ?? null,
-          bio:       m.show_public ? (m.bio ?? null) : null,
-          photo:     photoUrl,
-          sex:       m.sex ?? 'X',
-          bureauName: b.name,
-          endDate:   m.end_date,
-        });
-      }
+    for (const r of rows) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      members.push({
+        id:         r.id,
+        firstName:  r.first_name,
+        lastName:   r.last_name,
+        name:       `${r.first_name} ${r.last_name}`.trim(),
+        sex:        r.sex ?? 'X',
+        position:   r.position_title ?? 'Leadership UJAM',
+        bureauName: r.bureau_name ?? 'Leadership Continental',
+        bio:        r.show_public ? (r.bio ?? null) : null,
+        photo:      r.show_public && r.photo_file_id ? `/api/public/photos/${r.id}` : null,
+        endDate:    r.end_date ?? null,
+      });
     }
-    // Trier : président en premier (clé contient 'president' ou sort 0)
-    members.sort((a, b) => {
-      const ap = /pr.sident|president|sg|secretaire_general/i.test(a.positionKey ?? a.position ?? '') ? 0 : 1;
-      const bp = /pr.sident|president|sg|secretaire_general/i.test(b.positionKey ?? b.position ?? '') ? 0 : 1;
-      return ap - bp;
-    });
     res.json(members);
   }));
 
