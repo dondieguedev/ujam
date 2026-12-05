@@ -151,7 +151,7 @@ export function createCms(ctx) {
       }
       if (status) where.push(`a.status=${p(status)}`);
       if (countryId) where.push(`a.country_id=${p(countryId)}`);
-      return ctx.db.query(`select a.id, a.title, a.slug, a.category, a.status, a.country_id, a.territory_id, a.published_at, a.updated_at, a.author_id, u.first_name || ' ' || u.last_name author from articles a left join users u on u.id=a.author_id where ${where.join(' and ')} order by a.updated_at desc limit ${p(limit)} offset ${p(offset)}`, params);
+      return ctx.db.query(`select a.id, a.title, a.slug, a.category, a.status, a.country_id, a.territory_id, a.published_at, a.updated_at, a.author_id, CONCAT_WS(' ', u.first_name, u.last_name) author from articles a left join users u on u.id=a.author_id where ${where.join(' and ')} order by a.updated_at desc limit ${p(limit)} offset ${p(offset)}`, params);
     },
 
     /* ----- Public ----- */
@@ -166,7 +166,7 @@ export function createCms(ctx) {
       return { total, rows };
     },
     async publicArticle(slug) {
-      const a = await ctx.db.one(`select a.*, c.iso2, c.name country, u.first_name || ' ' || u.last_name author from articles a left join countries c on c.id=a.country_id left join users u on u.id=a.author_id where a.slug=$1 and a.status='published' and a.published_at <= now()`, [slug]);
+      const a = await ctx.db.one(`select a.*, c.iso2, c.name country, CONCAT_WS(' ', u.first_name, u.last_name) author from articles a left join countries c on c.id=a.country_id left join users u on u.id=a.author_id where a.slug=$1 and a.status='published' and a.published_at <= now()`, [slug]);
       if (!a) throw notFound('Article introuvable');
       return { ...a, author_id: undefined, reviewer_id: undefined };
     },

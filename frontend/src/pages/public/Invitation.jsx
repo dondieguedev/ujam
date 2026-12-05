@@ -37,7 +37,123 @@ export default function Invitation() {
     );
   }
 
+  // Reprise de flux : le formulaire a déjà été soumis, le compte existe, on saute à la vérification
+  if (inv.data.resumed) {
+    return <ResumedFlow inv={inv.data} token={token} refresh={refresh} />;
+  }
+
   return <InvitationForm inv={inv.data} token={token} refresh={refresh} />;
+}
+
+/** Reprise de flux : le formulaire avait déjà été soumis, le compte existe.
+ *  On saute directement à l'étape de vérification des contacts. */
+function ResumedFlow({ inv, token, refresh }) {
+  const steps = inv.require_payment ? STEPS_PAY : STEPS_FREE;
+  // Commencer à l'étape vérification (index 3)
+  const [step, setStep] = useState(inv.user_status === 'active' ? steps.length : 3);
+  const [err, setErr] = useState(''), [info, setInfo] = useState(''), [busy, setBusy] = useState(false);
+  const [codeEmail, setCodeEmail] = useState(''), [codePhone, setCodePhone] = useState('');
+  const [emailVerified, setEmailVerified] = useState(inv.email_verified ?? false);
+
+  const go = (s) => { setErr(''); setInfo(''); setStep(s); window.scrollTo(0, 0); };
+
+  const verifyEmail = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api.post('/auth/verify-contact/confirm', { identifier: inv.email, code: codeEmail });
+      setEmailVerified(true);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  const verifyPhone = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api.post('/auth/verify-contact/confirm-phone', { identifier: inv.phone, code: codePhone });
+      if (!inv.require_payment) {
+        await api.post(`/public/invitation/${token}/activate`);
+        await refresh();
+      } else {
+        await refresh();
+      }
+      go(step + 1);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  const resendEmail = async () => { try { await api.post('/auth/verify-contact/request', { identifier: inv.email }); setInfo('Code renvoyé par e-mail.'); } catch (e) { setErr(e.message); } };
+  const resendPhone = async () => { try { await api.post('/auth/verify-contact/request', { identifier: inv.phone }); setInfo('Code renvoyé par WhatsApp.'); } catch (e) { setErr(e.message); } };
+
+  return (
+    <section className="section">
+      <div className="container" style={{ maxWidth: 820 }}>
+        <h1>Rejoindre l'UJAM</h1>
+        <hr className="rule" />
+        <Alert kind="">
+          Votre formulaire a déjà été soumis. Continuez la vérification de vos contacts pour activer votre compte.
+          {!inv.require_payment && <> <strong>Aucun frais d'adhésion.</strong></>}
+        </Alert>
+        <Stepper steps={steps} current={Math.min(step, steps.length - 1)} />
+        {err && <Alert kind="err">{err}</Alert>}
+        {info && <Alert kind="ok">{info}</Alert>}
+
+        {/* Compte déjà actif */}
+        {inv.user_status === 'active' && (
+          <div className="card">
+            <Alert kind="ok"><strong>Votre compte est déjà actif.</strong> N° UJAM : <b>{inv.member_number}</b></Alert>
+            <Btn to="/espace" kind="strong">Accéder à mon espace</Btn>
+          </div>
+        )}
+
+        {/* Étape vérification */}
+        {inv.user_status !== 'active' && step === 3 && (
+          <div className="card">
+            <h2 style={{ fontSize: 28 }}>Vérification de vos contacts</h2>
+            <p className="soft">Saisissez les codes reçus pour sécuriser votre compte.</p>
+
+            <div className="card mt" style={{ border: emailVerified ? '2px solid var(--link)' : '2px solid var(--ujam-ligne)' }}>
+              <h3 style={{ fontSize: 18 }}>1. Code reçu par e-mail</h3>
+              <p>Envoyé à <b>{inv.email}</b>{inv.member_number ? <> - N° UJAM : <b>{inv.member_number}</b></> : ''}.</p>
+              {emailVerified
+                ? <Alert kind="ok">Adresse e-mail vérifiée</Alert>
+                : <>
+                    <Input label="Code e-mail" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={codeEmail} onChange={(e) => setCodeEmail(e.target.value)} />
+                    <div className="row"><Btn busy={busy} disabled={codeEmail.length < 4} onClick={verifyEmail}>Vérifier</Btn><Btn kind="secondary" onClick={resendEmail}>Renvoyer</Btn></div>
+                  </>}
+            </div>
+
+            <div className="card mt" style={{ border: '2px solid var(--ujam-ligne)', opacity: emailVerified ? 1 : 0.4, pointerEvents: emailVerified ? 'auto' : 'none' }}>
+              <h3 style={{ fontSize: 18 }}>2. Code reçu par WhatsApp</h3>
+              <p>Envoyé au <b>{inv.phone}</b>.</p>
+              <Input label="Code WhatsApp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={codePhone} onChange={(e) => setCodePhone(e.target.value)} disabled={!emailVerified} />
+              <div className="row">
+                <Btn busy={busy} disabled={!emailVerified || codePhone.length < 4} onClick={verifyPhone}>
+                  {inv.require_payment ? 'Vérifier & continuer' : 'Vérifier & activer mon compte'}
+                </Btn>
+                <Btn kind="secondary" disabled={!emailVerified} onClick={resendPhone}>Renvoyer</Btn>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Étape paiement (si requis) */}
+        {inv.user_status !== 'active' && step === 4 && inv.require_payment && (
+          <div className="card">
+            <h2 style={{ fontSize: 28 }}>Paiement des droits d'adhésion</h2>
+            <PaymentStep memberId={inv.member_number} />
+          </div>
+        )}
+
+        {/* Compte activé sans paiement */}
+        {inv.user_status !== 'active' && step === 4 && !inv.require_payment && (
+          <div className="card">
+            <Alert kind="ok"><strong>Bienvenue ! Votre compte est actif.</strong><br />Numéro UJAM : <b>{inv.member_number}</b></Alert>
+            <Btn to="/espace" kind="strong">Accéder à mon espace</Btn>
+          </div>
+        )}
+      </div>
+    </section>
+  );
 }
 
 function InvitationForm({ inv, token, refresh }) {

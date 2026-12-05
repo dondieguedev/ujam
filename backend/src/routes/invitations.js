@@ -179,8 +179,8 @@ export function invitationRoutes(ctx, r) {
     if (scope.global) {
       rows = await ctx.db.query(
         `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
-                u.first_name || ' ' || u.last_name invited_by_name,
-                u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
+                CONCAT_WS(' ', u.first_name, u.last_name) invited_by_name,
+                u2.member_number created_member_number, CONCAT_WS(' ', u2.first_name, u2.last_name) created_member_name
          from invitations i
          join users u on u.id = i.invited_by
          left join users u2 on u2.id = i.created_user_id
@@ -190,8 +190,8 @@ export function invitationRoutes(ctx, r) {
       // Voir uniquement ses propres invitations ou celles dans son périmètre
       rows = await ctx.db.query(
         `select i.id, i.email, i.phone, i.status, i.require_payment, i.note, i.expires_at, i.created_at, i.accepted_at,
-                u.first_name || ' ' || u.last_name invited_by_name,
-                u2.member_number created_member_number, u2.first_name || ' ' || u2.last_name created_member_name
+                CONCAT_WS(' ', u.first_name, u.last_name) invited_by_name,
+                u2.member_number created_member_number, CONCAT_WS(' ', u2.first_name, u2.last_name) created_member_name
          from invitations i
          join users u on u.id = i.invited_by
          left join users u2 on u2.id = i.created_user_id
@@ -265,7 +265,7 @@ export function invitationRoutes(ctx, r) {
     await ctx.rbac.assert(actor, 'invite.manage');
     const inv = await ctx.db.one(
       `select i.*,
-              u.first_name || ' ' || u.last_name invited_by_name,
+              CONCAT_WS(' ', u.first_name, u.last_name) invited_by_name,
               u2.id created_user_id, u2.member_number created_member_number,
               u2.first_name created_first_name, u2.last_name created_last_name,
               u2.email created_email, u2.phone created_phone,
@@ -383,8 +383,40 @@ export function invitationRoutes(ctx, r) {
       [req.params.token]
     );
     if (!inv) return res.json({ valid: false, reason: 'not_found' });
-    if (inv.status === 'accepted') return res.json({ valid: false, reason: 'used' });
     if (inv.status === 'cancelled') return res.json({ valid: false, reason: 'cancelled' });
+
+    // Si acceptée avec un compte créé et vivant → permettre la reprise du flux
+    if (inv.status === 'accepted' && inv.created_user_id) {
+      const resumeUser = await ctx.db.one(
+        `select id, email, phone, member_number, status, email_verified_at, phone_verified_at
+         from users where id=$1 and status<>'deleted'`,
+        [inv.created_user_id]
+      );
+      if (resumeUser) {
+        return res.json({
+          valid: true,
+          resumed: true,
+          id: inv.id,
+          email: resumeUser.email,
+          phone: resumeUser.phone,
+          member_number: resumeUser.member_number,
+          user_status: resumeUser.status,
+          email_verified: !!resumeUser.email_verified_at,
+          phone_verified: !!resumeUser.phone_verified_at,
+          territory_id: inv.territory_id,
+          territory_name: inv.territory_name,
+          country_id: inv.country_id,
+          country_name: inv.country_name,
+          country_iso: inv.iso2,
+          phone_prefix: inv.phone_prefix,
+          level_labels: inv.level_labels,
+          require_payment: inv.require_payment === true || inv.require_payment === 1,
+          expires_at: inv.expires_at,
+        });
+      }
+    }
+
+    if (inv.status === 'accepted') return res.json({ valid: false, reason: 'used' });
     // Vérifier expiration côté DB
     const stillValid = await ctx.db.one(
       'select 1 x from invitations where token=$1 and expires_at > NOW()',
@@ -413,11 +445,42 @@ export function invitationRoutes(ctx, r) {
   r.post('/public/invitation/:token/accept', wrap(async (req, res) => {
     await ctx.auth.rl(`inv:ip:${req.ip}`, 10, 3600);
 
+    // Chercher l'invitation par token, peu importe le statut pour l'instant
     const inv = await ctx.db.one(
-      'select * from invitations where token=$1 and status=$2',
-      [req.params.token, 'pending']
+      'select * from invitations where token=$1',
+      [req.params.token]
     );
     if (!inv) throw notFound('Invitation introuvable, expirée ou déjà utilisée');
+
+    // Si déjà acceptée avec un compte créé → réponse idempotente (double-clic / retry réseau)
+    if (inv.status === 'accepted' && inv.created_user_id) {
+      const existingUser = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
+      if (existingUser && existingUser.status !== 'deleted') {
+        const requirePayment = inv.require_payment === true || inv.require_payment === 1;
+        // Renvoyer les OTPs si les contacts ne sont pas encore vérifiés
+        if (!existingUser.email_verified_at && existingUser.email) {
+          await ctx.auth.requestOtp({ identifier: existingUser.email, purpose: 'verify', userId: existingUser.id, ip: req.ip }).catch(() => {});
+        }
+        if (!existingUser.phone_verified_at && existingUser.phone) {
+          await ctx.auth.requestOtp({ identifier: existingUser.phone, purpose: 'verify', userId: existingUser.id, ip: req.ip }).catch(() => {});
+        }
+        return res.status(200).json({
+          ok: true,
+          resumed: true,
+          identifier: existingUser.email,
+          phone: existingUser.phone,
+          member_number: existingUser.member_number,
+          require_payment: requirePayment,
+          fee: null,
+          next: 'verify_contact',
+        });
+      }
+    }
+
+    // Pour toute autre situation (cancelled, expired, ou accepted sans compte) → erreur
+    if (inv.status !== 'pending') {
+      throw notFound('Invitation introuvable, expirée ou déjà utilisée');
+    }
 
     const stillValid = await ctx.db.one(
       'select 1 x from invitations where token=$1 and expires_at > NOW()',

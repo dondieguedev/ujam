@@ -194,7 +194,7 @@ export function createProjects(ctx) {
       return ctx.db.query(
         `select pr.id, pr.title, pr.slug, pr.status, pr.scope_type, pr.country_id, pr.territory_id,
                 pr.start_date, pr.end_date, pr.published_at, pr.updated_at,
-                u.first_name || ' ' || u.last_name author
+                CONCAT_WS(' ', u.first_name, u.last_name) author
          from projects pr
          left join users u on u.id = pr.author_id
          where ${where.join(' and ')}
@@ -237,7 +237,7 @@ export function createProjects(ctx) {
     async publicProject(slug) {
       const p = await ctx.db.one(
         `select pr.*, c.iso2, c.name country,
-                u.first_name || ' ' || u.last_name author
+                CONCAT_WS(' ', u.first_name, u.last_name) author
          from projects pr
          left join countries c on c.id=pr.country_id
          left join users u on u.id=pr.author_id
