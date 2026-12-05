@@ -259,6 +259,117 @@ export function invitationRoutes(ctx, r) {
     res.json({ ok: true });
   }));
 
+  /* ============ Administration : détail d'une invitation (super admin) ============ */
+  r.get('/admin/invitations/:id', wrap(async (req, res) => {
+    const actor = need(req);
+    await ctx.rbac.assert(actor, 'invite.manage');
+    const inv = await ctx.db.one(
+      `select i.*,
+              u.first_name || ' ' || u.last_name invited_by_name,
+              u2.id created_user_id, u2.member_number created_member_number,
+              u2.first_name created_first_name, u2.last_name created_last_name,
+              u2.email created_email, u2.phone created_phone,
+              u2.status created_status, u2.email_verified_at, u2.phone_verified_at,
+              u2.activated_at,
+              t.name territory_name, c.name country_name
+       from invitations i
+       join users u on u.id = i.invited_by
+       left join users u2 on u2.id = i.created_user_id
+       left join territories t on t.id = i.territory_id
+       left join countries c on c.id = t.country_id
+       where i.id = $1`,
+      [req.params.id]
+    );
+    if (!inv) throw notFound('Invitation introuvable');
+    // Les non-root ne voient que leurs propres invitations
+    if (!actor.is_root && inv.invited_by !== actor.id) {
+      const scope = await ctx.rbac.scopeFor(actor, 'invite.manage');
+      if (!scope.global) throw forbidden('Accès refusé');
+    }
+    // Paiement lié si existant
+    let payment = null;
+    if (inv.created_user_id) {
+      payment = await ctx.db.one(
+        `select id, purpose, amount, currency, status, paid_at, receipt_number
+         from payments where user_id=$1 and purpose='adhesion' order by created_at desc limit 1`,
+        [inv.created_user_id]
+      );
+    }
+    res.json({ ...inv, payment });
+  }));
+
+  /* ============ Administration : forcer l'activation (super admin) ============ */
+  r.post('/admin/invitations/:id/force-activate', wrap(async (req, res) => {
+    const actor = need(req);
+    if (!actor.is_root) throw forbidden('Réservé au super administrateur');
+    const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
+    if (!inv) throw notFound('Invitation introuvable');
+    if (inv.status !== 'accepted') throw conflict('L\'invitation doit être acceptée (formulaire soumis) pour activer');
+    if (!inv.created_user_id) throw conflict('Aucun compte lié à cette invitation');
+    const user = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
+    if (!user) throw notFound('Compte introuvable');
+    if (user.status === 'active') return res.json({ ok: true, already: true, member_number: user.member_number });
+    if (user.status === 'deleted') throw conflict('Ce compte a été supprimé définitivement');
+    await ctx.db.tx(async (q) => {
+      await ctx.members.activate(q, user.id, 'force_admin');
+      await ctx.audit({
+        actor, action: 'invitation.force_activated', resourceType: 'user', resourceId: user.id,
+        countryId: user.country_id, meta: { member_number: user.member_number, invitation_id: inv.id },
+      }, q);
+    });
+    const activated = await ctx.db.one('select * from users where id=$1', [user.id]);
+    await ctx.notify({
+      userId: user.id, template: 'welcome',
+      data: { name: user.first_name, member_number: user.member_number },
+      channels: ['email', 'whatsapp', 'inapp'],
+    }).catch(() => {});
+    res.json({ ok: true, member_number: activated.member_number });
+  }));
+
+  /* ============ Administration : réinitialiser (effacer le compte + rouvrir le lien) ============ */
+  r.post('/admin/invitations/:id/reset', wrap(async (req, res) => {
+    const actor = need(req);
+    if (!actor.is_root) throw forbidden('Réservé au super administrateur');
+    const b = parse(z.object({ reason: z.string().min(3).max(500) }), req.body);
+    const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
+    if (!inv) throw notFound('Invitation introuvable');
+    // Effacer le compte prospect lié si présent
+    if (inv.created_user_id) {
+      const user = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
+      if (user && user.status !== 'deleted') {
+        if (user.status === 'active') throw conflict('Le compte est déjà actif. Utilisez la suppression définitive depuis la fiche membre si nécessaire.');
+        await ctx.members.erase(actor, user.id, `Réinitialisation invitation : ${b.reason}`, req.ip);
+      }
+    }
+    // Générer un nouveau token et prolonger l'expiration de 72h
+    const newToken = randomToken(32);
+    const newExpiry = new Date(Date.now() + 72 * 3600 * 1000);
+    await ctx.db.query(
+      `update invitations set status='pending', accepted_at=null, created_user_id=null,
+         token=$2, expires_at=$3 where id=$1`,
+      [inv.id, newToken, newExpiry]
+    );
+    await ctx.audit({
+      actor, action: 'invitation.reset', resourceType: 'invitation', resourceId: inv.id,
+      meta: { email: inv.email, phone: inv.phone, reason: b.reason },
+    });
+    const link = `${ctx.cfg.appUrl}/invitation/${newToken}`;
+    const expires = newExpiry.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const inviterName = `${actor.first_name ?? ''} ${actor.last_name ?? ''}`.trim() || 'L\'administration UJAM';
+    const channels = [];
+    if (inv.email) channels.push('email');
+    if (inv.phone) channels.push('whatsapp');
+    if (channels.length) {
+      await ctx.notify({
+        email: inv.email, phone: inv.phone,
+        template: 'invitation',
+        data: { link, expires, inviterName, note: `Votre précédente inscription a été réinitialisée. ${b.reason}` },
+        channels, immediate: true,
+      }).catch(() => {});
+    }
+    res.json({ ok: true, link, expires_at: newExpiry });
+  }));
+
   /* ============ Public : vérifier un token d'invitation ============ */
   r.get('/public/invitation/:token', wrap(async (req, res) => {
     const inv = await ctx.db.one(
