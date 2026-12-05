@@ -103,7 +103,7 @@ export function membershipRoutes(ctx, r) {
 
     // Mandats actifs du membre
     const mandates = await ctx.db.query(
-      `SELECT p.title position, b.name bureau, m.end_date
+      `SELECT p.title AS pos_title, b.name AS bureau_name, m.end_date AS mandate_end
        FROM mandates m
        JOIN positions p ON p.id = m.position_id
        JOIN bureaus b ON b.id = m.bureau_id
@@ -111,6 +111,12 @@ export function membershipRoutes(ctx, r) {
        ORDER BY b.level`,
       [u.id]
     );
+    // Normaliser les clés pour pdf.js (m.position, m.bureau, m.end_date)
+    const normalizedMandates = mandates.map((m) => ({
+      position: m.pos_title ?? m.position,
+      bureau:   m.bureau_name ?? m.bureau,
+      end_date: m.mandate_end ?? m.end_date,
+    }));
 
     // Langue de la carte (depuis ?lang=fr|en, défaut fr)
     const lang = req.query.lang === 'en' ? 'en' : 'fr';
@@ -134,7 +140,7 @@ export function membershipRoutes(ctx, r) {
       verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
       photo:       photoBuffer,
       lang,
-      mandates,
+      mandates:    normalizedMandates,
       frontendUrl: ctx.cfg.appUrl,
     }), `carte-${u.member_number}.pdf`);
   }));
