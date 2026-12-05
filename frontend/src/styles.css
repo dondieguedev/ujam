@@ -483,14 +483,16 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
 .inst-bureau-country { display: block; }
 
 /* Grille des membres dans un bureau */
-.inst-members-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1px; background: var(--border); }
+.inst-members-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--border); }
+/* Minimum 2 colonnes, maximum selon le nombre de membres */
+.inst-members-grid:has(.inst-member-card:only-child) { grid-template-columns: 1fr 1fr; }
 
 /* Carte d'un membre */
-.inst-member-card { background: var(--card); padding: 20px 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.inst-member-card { background: var(--card); padding: 20px 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; min-width: 0; }
 .inst-member-prominent { background: var(--bg-section); }
 
 .inst-member-photo-wrap { flex-shrink: 0; }
-.inst-member-photo { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); display: block; }
+.inst-member-photo { width: 90px; height: 90px; border-radius: 50%; object-fit: cover; object-position: top center; border: 3px solid var(--accent); display: block; }
 .inst-member-avatar { width: 90px; height: 90px; border-radius: 50%; background: var(--ujam-nuit); color: var(--ujam-jaune); display: flex; align-items: center; justify-content: center; font: 700 28px/1 var(--font-title); border: 3px solid var(--accent); flex-shrink: 0; }
 
 /* Pour le membre prominent (président), photo plus grande */

@@ -19,7 +19,15 @@ export function governanceRoutes(ctx, r) {
         if (!b.mandates.length) continue;
         rows.push({
           id: b.id, level: b.level, name: b.name,
-          members: b.mandates.map((m) => ({ name: `${m.first_name} ${m.last_name}`, position: b.positions.find((p) => p.id === m.position_id)?.title, end: m.end_date, bio: m.show_public ? m.bio : null, photo: m.show_public && m.photo_file_id ? `/api/public/photos/${m.user_id}` : null })),
+          members: b.mandates
+            .map((m) => ({
+              name:     `${m.first_name} ${m.last_name}`.trim(),
+              position: b.positions.find((p) => p.id === m.position_id)?.title,
+              end:      m.end_date,
+              bio:      m.show_public ? m.bio : null,
+              photo:    m.show_public && m.photo_file_id ? `/api/public/photos/${m.user_id}` : null,
+            }))
+            .filter((m) => m.name),
         });
       }
     }
