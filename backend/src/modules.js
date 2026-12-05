@@ -14,6 +14,7 @@ import { webhooksRoutes } from './routes/webhooks.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { createProjects } from './services/projects.js';
 import { projectRoutes } from './routes/projects.js';
+import { partnerRoutes } from './routes/partners.js';
 
 export async function registerAll(ctx) {
   ctx.files = createFiles(ctx);
@@ -26,5 +27,5 @@ export async function registerAll(ctx) {
   await ctx.cms.ensureSystemPages();
   ctx.stats = createStats(ctx);
   ctx.projects = createProjects(ctx);
-  return [membershipRoutes, governanceRoutes, callsRoutes, siteRoutes, adminRoutes, webhooksRoutes, invitationRoutes, projectRoutes];
+  return [membershipRoutes, governanceRoutes, callsRoutes, siteRoutes, adminRoutes, webhooksRoutes, invitationRoutes, projectRoutes, partnerRoutes];
 }

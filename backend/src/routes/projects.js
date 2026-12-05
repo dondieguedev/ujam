@@ -54,7 +54,7 @@ export function projectRoutes(ctx, r) {
     res.json({ ...p, attachments });
   }));
 
-  r.get('/public/project-attachments/:id/download', wrap(async (req, res) => {
+    r.get('/public/project-attachments/:id/download', wrap(async (req, res) => {
     const att = await ctx.db.one(
       `select pa.label, f.original_name, f.mime, f.size, f.id file_id
        from project_attachments pa
@@ -65,9 +65,10 @@ export function projectRoutes(ctx, r) {
     );
     if (!att) throw notFound('Pi\u00e8ce jointe introuvable');
     const { buffer } = await ctx.files.read(att.file_id);
+    const asDownload = req.query.download === '1';
     res.set({
       'Content-Type': att.mime,
-      'Content-Disposition': `inline; filename="${encodeURIComponent(att.original_name)}"`,
+      'Content-Disposition': `${asDownload ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(att.original_name)}`,
       'Content-Length': att.size,
       'Cache-Control': 'public, max-age=86400',
       'X-Content-Type-Options': 'nosniff',

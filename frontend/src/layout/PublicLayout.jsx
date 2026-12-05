@@ -50,6 +50,8 @@ export function Header({ menu }) {
     has('l-ujam') && { to: '/p/l-ujam', label: t('nav.whoAreWe') },
     has('statuts') && { to: '/p/statuts', label: t('nav.statutes') },
     { to: '/institutions', label: t('nav.institutions') },
+    { to: '/projets', label: 'Projets' },
+    { to: '/partenaires', label: 'Partenaires' },
     { to: '/pays', label: t('nav.countries') },
   ].filter(Boolean);
 
@@ -114,6 +116,8 @@ export function Footer({ site, menu }) {
         <ul>
           <li><Link to="/adherer">{t('footer.join')}</Link></li>
           <li><Link to="/appels">{t('footer.callsForApplications')}</Link></li>
+          <li><Link to="/projets">Projets</Link></li>
+          <li><Link to="/partenaires">Partenaires</Link></li>
           <li><Link to="/pays">{t('footer.countries')}</Link></li>
           <li><Link to="/institutions">{t('footer.institutions')}</Link></li>
           <li><Link to="/contact">{t('footer.contact')}</Link></li>

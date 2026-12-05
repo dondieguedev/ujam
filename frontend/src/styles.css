@@ -439,3 +439,25 @@ table.rtable { width:100%; border-collapse:collapse; font-size:17px; } .rtable t
   .att-label { font-size: 15px; }
   .att-meta { font-size: 13px; }
 }
+
+/* ===== Partenaires ===== */
+.partners-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:24px; }
+
+.partner-card { background:var(--card); border:2px solid var(--border); border-radius:var(--radius); padding:24px; display:flex; flex-direction:column; align-items:center; gap:16px; text-align:center; transition:border-color var(--t), box-shadow var(--t); }
+.partner-card:hover { border-color:var(--link); box-shadow:0 4px 20px rgba(15,92,110,.12); }
+
+.partner-logo-wrap { width:100px; height:80px; display:flex; align-items:center; justify-content:center; }
+.partner-logo { max-width:100px; max-height:80px; object-fit:contain; }
+.partner-logo-placeholder { width:80px; height:80px; border-radius:50%; background:var(--ujam-nuit); display:flex; align-items:center; justify-content:center; color:var(--ujam-jaune); font:700 24px/1 var(--font-title); }
+
+.partner-info { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.partner-name { font:700 18px/1.3 var(--font-body); color:var(--text); margin:0; }
+.partner-country { font-size:14px; }
+.partner-desc { font-size:15px; line-height:1.5; margin:0; max-width:40ch; }
+.partner-link { display:inline-flex; align-items:center; gap:4px; font-size:14px; font-weight:600; color:var(--link); text-decoration:none; margin-top:4px; }
+.partner-link:hover { color:var(--link-hover); }
+
+@media (max-width:767px) {
+  .partners-grid { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
+  .partner-card { padding:18px; }
+}
