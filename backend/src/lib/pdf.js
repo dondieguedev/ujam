@@ -277,12 +277,21 @@ export async function memberCardPdf({
 
   if (mandates.length > 0) {
     let my = PH_Y + PH_H + 5;
-    doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
-    my += 3;
-    for (const m of mandates.slice(0, 3)) {
-      doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(7).text(m.position, PH_X, my, { width: PH_W });
-      doc.fillColor(C.gris).font('Helvetica').fontSize(6.5).text(m.bureau, PH_X, my + 9, { width: PH_W });
-      my += 20;
+    // Vérifier qu'on a de la place (au moins 15pt par mandat avant le pied)
+    const maxY = BODY_Y + BODY_H - 5;
+    if (my < maxY) {
+      doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
+      my += 3;
+      for (const m of mandates.slice(0, 3)) {
+        if (my + 18 > maxY) break;
+        doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(7).text(m.position, PH_X, my, { width: PH_W, lineBreak: false });
+        my += 9;
+        if (my + 9 <= maxY) {
+          doc.fillColor(C.gris).font('Helvetica').fontSize(6).text(m.bureau, PH_X, my, { width: PH_W, lineBreak: false });
+          my += 9;
+        }
+        my += 2;
+      }
     }
   }
 

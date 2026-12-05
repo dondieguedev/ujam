@@ -117,8 +117,6 @@ export function membershipRoutes(ctx, r) {
       bureau:   m.bureau_name ?? m.bureau,
       end_date: m.mandate_end ?? m.end_date,
     }));
-    console.log('[card.pdf] mandates raw:', JSON.stringify(mandates));
-    console.log('[card.pdf] normalized:', JSON.stringify(normalizedMandates));
 
     // Langue de la carte (depuis ?lang=fr|en, défaut fr)
     const lang = req.query.lang === 'en' ? 'en' : 'fr';
