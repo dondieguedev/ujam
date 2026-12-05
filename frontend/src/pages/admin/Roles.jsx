@@ -11,6 +11,7 @@ const ALL_PERMS = [
   'page.hide', 'role.assign', 'bureau.manage', 'call.manage', 'call.review',
   'payment.view', 'payment.status', 'payment.validate', 'account.block',
   'account.block_request', 'account.delete', 'content.publish', 'content.edit',
+  'partner.manage', 'project.manage',
   'stats.view', 'audit.view', 'data.export', 'data.export_limited', 'users.view',
   'territory.manage', 'invite.manage',
 ];
@@ -34,6 +35,8 @@ const PERM_LABELS = {
   'account.delete':      'Supprimer des comptes',
   'content.publish':     'Publier des contenus',
   'content.edit':        'Rédiger des contenus',
+  'partner.manage':      'Gérer les partenaires',
+  'project.manage':      'Gérer les projets',
   'stats.view':          'Voir les statistiques',
   'audit.view':          'Voir le journal d\'audit',
   'data.export':         'Exporter les données',

@@ -59,7 +59,7 @@ export function partnerRoutes(ctx, r) {
   // GET /admin/partners
   r.get('/admin/partners', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'content.edit');
+    await ctx.rbac.assert(u, 'partner.manage');
     const rows = await ctx.db.query(
       `select p.id, p.name, p.logo_url, p.description, p.website_url,
               p.scope_type, p.active, p.sort, p.created_at, p.updated_at,
@@ -74,7 +74,7 @@ export function partnerRoutes(ctx, r) {
   // POST /admin/partners
   r.post('/admin/partners', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'content.edit');
+    await ctx.rbac.assert(u, 'partner.manage');
     const b = parse(partnerSchema, req.body);
     if (b.scopeType === 'country' && !b.countryId)
       throw bad('country_id requis pour scope_type=country');
@@ -95,7 +95,7 @@ export function partnerRoutes(ctx, r) {
   // PATCH /admin/partners/:id
   r.patch('/admin/partners/:id', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'content.edit');
+    await ctx.rbac.assert(u, 'partner.manage');
     const p = await ctx.db.one('select * from partners where id=$1', [req.params.id]);
     if (!p) throw notFound('Partenaire introuvable');
 
@@ -117,7 +117,7 @@ export function partnerRoutes(ctx, r) {
   // DELETE /admin/partners/:id
   r.delete('/admin/partners/:id', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'content.edit');
+    await ctx.rbac.assert(u, 'partner.manage');
     const p = await ctx.db.one('select * from partners where id=$1', [req.params.id]);
     if (!p) throw notFound('Partenaire introuvable');
     // Supprimer l'ancien logo si stocké localement
@@ -138,7 +138,7 @@ export function partnerRoutes(ctx, r) {
   // POST /admin/uploads/partner-logo - upload du logo
   r.post('/admin/uploads/partner-logo', upload.single('file'), wrap(async (req, res) => {
     const u = need(req);
-    if (!(await ctx.rbac.can(u, 'content.edit'))) throw forbidden();
+    if (!(await ctx.rbac.can(u, 'partner.manage'))) throw forbidden();
     if (!req.file) throw bad('Joignez une image');
     const f = await ctx.files.save({
       buffer: req.file.buffer,

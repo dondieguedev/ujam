@@ -1,6 +1,6 @@
 import { bad, conflict, forbidden, notFound } from '../lib/errors.js';
 import { addDays, isoDate } from '../lib/util.js';
-import { LEVEL_ORDER } from './rbac.js';
+import { LEVEL_ORDER, ROLES } from './rbac.js';
 
 const ROLE_SCOPE = { leadership: 'global', coordination_member: 'global', national_admin: 'country', treasurer: 'country', departmental_admin: 'territory', communal_admin: 'territory', arrondissement_lead: 'territory' };
 
@@ -148,7 +148,7 @@ export function createBureaus(ctx) {
       }
       await ctx.audit({ actor, system: !actor, action: overrideReason ? 'mandate.override' : 'mandate.appoint', resourceType: 'mandate', resourceId: m.id, countryId: bureau.country_id, meta: { bureau: bureau.name, position: position.title, user: userId, term, call: callId }, reason: overrideReason }, q);
       await q.query(`update bureaus set status='active' where id=$1 and status='provisional' and (select count(*) from mandates where bureau_id=$1 and status='active') >= (select least(coalesce(sum(seats),0), coalesce($2::int, 999999)) from positions where bureau_id=$1)`, [bureau.id, rule.max_members]);
-      await ctx.notify({ q, userId, template: 'mandate_appointed', data: { position: position.title, bureau: bureau.name, start, end: isoDate(d), term }, dedupeKey: `mand:${m.id}`, channels: ['email', 'whatsapp', 'inapp'] });
+      await ctx.notify({ q, userId, template: 'mandate_appointed', data: { position: position.title, bureau: bureau.name, start, end: isoDate(d), term, role: position.grants_role ? (ROLES[position.grants_role]?.label ?? position.grants_role) : null }, dedupeKey: `mand:${m.id}`, channels: ['email', 'whatsapp', 'inapp'] });
       return { ...m, start_date: start, end_date: isoDate(d) };
     },
 

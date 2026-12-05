@@ -3,20 +3,21 @@ import { forbidden, bad } from '../lib/errors.js';
 export const ALL_PERMS = [
   'config.manage', 'country.toggle', 'country.hero', 'fee.default', 'fee.country', 'page.hide', 'role.assign', 'bureau.manage',
   'call.manage', 'call.review', 'payment.view', 'payment.status', 'payment.validate', 'account.block', 'account.block_request', 'account.delete',
-  'content.publish', 'content.edit', 'stats.view', 'audit.view', 'data.export', 'data.export_limited', 'users.view', 'territory.manage',
+  'content.publish', 'content.edit', 'partner.manage', 'project.manage',
+  'stats.view', 'audit.view', 'data.export', 'data.export_limited', 'users.view', 'territory.manage',
   'invite.manage',
 ];
 
 export const ROLES = {
   root:                { rank: 0, label: 'Super-administrateur', perms: '*' },
-  leadership:          { rank: 1, label: 'Leadership', perms: ['country.hero', 'fee.default', 'fee.country', 'page.hide', 'role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.view', 'account.block', 'content.publish', 'content.edit', 'stats.view', 'audit.view', 'data.export', 'users.view', 'territory.manage', 'invite.manage'] },
+  leadership:          { rank: 1, label: 'Leadership', perms: ['country.hero', 'fee.default', 'fee.country', 'page.hide', 'role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.view', 'account.block', 'content.publish', 'content.edit', 'partner.manage', 'project.manage', 'stats.view', 'audit.view', 'data.export', 'users.view', 'territory.manage', 'invite.manage'] },
   coordination_member: { rank: 2, label: 'Membre du bureau de coordination', perms: ['stats.view', 'users.view'] },
-  national_admin:      { rank: 3, label: 'Administrateur national', perms: ['country.hero', 'fee.country', 'page.hide', 'role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.view', 'payment.validate', 'account.block', 'content.publish', 'content.edit', 'stats.view', 'audit.view', 'data.export', 'users.view', 'territory.manage', 'invite.manage'] },
-  departmental_admin:  { rank: 4, label: 'Administrateur d\u00e9partemental', perms: ['role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.status', 'account.block_request', 'content.publish', 'content.edit', 'stats.view', 'data.export_limited', 'users.view', 'invite.manage'] },
-  communal_admin:      { rank: 5, label: 'Administrateur communal', perms: ['role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.status', 'account.block_request', 'content.publish', 'content.edit', 'stats.view', 'data.export_limited', 'users.view', 'invite.manage'] },
+  national_admin:      { rank: 3, label: 'Administrateur national', perms: ['country.hero', 'fee.country', 'page.hide', 'role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.view', 'payment.validate', 'account.block', 'content.publish', 'content.edit', 'partner.manage', 'project.manage', 'stats.view', 'audit.view', 'data.export', 'users.view', 'territory.manage', 'invite.manage'] },
+  departmental_admin:  { rank: 4, label: 'Administrateur départemental', perms: ['role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.status', 'account.block_request', 'content.publish', 'content.edit', 'project.manage', 'stats.view', 'data.export_limited', 'users.view', 'invite.manage'] },
+  communal_admin:      { rank: 5, label: 'Administrateur communal', perms: ['role.assign', 'bureau.manage', 'call.manage', 'call.review', 'payment.status', 'account.block_request', 'content.publish', 'content.edit', 'project.manage', 'stats.view', 'data.export_limited', 'users.view', 'invite.manage'] },
   arrondissement_lead: { rank: 6, label: 'Responsable d\u2019arrondissement', perms: ['content.publish', 'content.edit', 'stats.view', 'users.view'] },
-  treasurer:           { rank: 7, label: 'Tr\u00e9sorier', perms: ['payment.view', 'payment.validate', 'stats.view'] },
-  editor:              { rank: 8, label: 'R\u00e9dacteur', perms: ['content.edit'] },
+  treasurer:           { rank: 7, label: 'Trésorier', perms: ['payment.view', 'payment.validate', 'stats.view'] },
+  editor:              { rank: 8, label: 'Rédacteur', perms: ['content.edit'] },
 };
 
 /** Règle de gouvernance N+1 → N : qui peut nommer quel rôle. */

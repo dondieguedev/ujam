@@ -48,7 +48,7 @@ export function createProjects(ctx) {
       if (b.scopeType === 'territory' && !target.territoryId)
         throw bad('territory_id requis pour scope_type=territory');
 
-      if (!(await api.can(actor, 'content.edit', target)))
+      if (!(await api.can(actor, 'project.manage', target)))
         throw forbidden('Vous ne pouvez pas créer un projet dans ce périmètre');
 
       if ((b.body ?? '').length > 200000)
@@ -86,8 +86,8 @@ export function createProjects(ctx) {
       const p = await api.getProject(id);
       const target     = { countryId: p.country_id, territoryId: p.territory_id };
       const own        = p.author_id === actor.id;
-      const canEdit    = await api.can(actor, 'content.edit', target);
-      const canPublish = await api.can(actor, 'content.publish', target);
+      const canEdit    = await api.can(actor, 'project.manage', target);
+      const canPublish = await api.can(actor, 'project.manage', target);
 
       if (!canEdit && !canPublish) throw forbidden();
       if (!own && !canPublish) throw forbidden();
@@ -140,8 +140,8 @@ export function createProjects(ctx) {
     async setProjectStatus(actor, id, newStatus, { publishAt } = {}) {
       const p = await api.getProject(id);
       const target     = { countryId: p.country_id, territoryId: p.territory_id };
-      const canEdit    = await api.can(actor, 'content.edit', target);
-      const canPublish = await api.can(actor, 'content.publish', target);
+      const canEdit    = await api.can(actor, 'project.manage', target);
+      const canPublish = await api.can(actor, 'project.manage', target);
 
       const allowedEdit    = canEdit    ? (TRANSITIONS[p.status]?.edit    ?? []) : [];
       const allowedPublish = canPublish ? (TRANSITIONS[p.status]?.publish ?? []) : [];
@@ -177,7 +177,7 @@ export function createProjects(ctx) {
 
     /* ── Liste admin ────────────────────────────────────────────────── */
     async listProjectsAdmin(actor, { status, countryId, limit = 50, offset = 0 } = {}) {
-      const scope = await ctx.rbac.scopeFor(actor, 'content.edit');
+      const scope = await ctx.rbac.scopeFor(actor, 'project.manage');
       const where = ['true'], params = [];
       const p = (v) => { params.push(v); return `$${params.length}`; };
 

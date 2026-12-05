@@ -81,7 +81,7 @@ export function projectRoutes(ctx, r) {
 
   r.get('/admin/projects', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'content.edit');
+    await ctx.rbac.assert(u, 'project.manage');
     const q = parse(z.object({
       status:    statusEnum.optional(),
       countryId: uuidS.optional(),
@@ -122,7 +122,7 @@ export function projectRoutes(ctx, r) {
 
   r.post('/admin/uploads/project-cover', upload.single('file'), wrap(async (req, res) => {
     const u = need(req);
-    if (!(await ctx.rbac.can(u, 'content.edit'))) throw forbidden();
+    if (!(await ctx.rbac.can(u, 'project.manage'))) throw forbidden();
     if (!req.file) throw bad('Joignez une image');
     const f = await ctx.files.save({
       buffer: req.file.buffer,
