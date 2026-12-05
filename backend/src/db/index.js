@@ -514,16 +514,44 @@ async function createMysqlImpl(cfg) {
       // Si aucune ligne affectée, retourner vide (crucial pour les claims atomiques)
       if (result.affectedRows === 0) return { rows: [] };
 
-      if (whereMatch && table) {
-        const whereSql = whereMatch[0];
+      if (table) {
+        // Utiliser insertId ou lastInsertId si disponible (MySQL retourne l'id sur UPDATE d'une PK)
+        // Sinon, utiliser WHERE uniquement sur la colonne id si elle est dans les params
+        // On NE réutilise PAS le WHERE original car il peut contenir des conditions sur des
+        // colonnes qui ont été modifiées par l'UPDATE (ex: status='pending' → devient 'accepted')
+        // Stratégie : extraire la clause WHERE id=? si elle existe, sinon SELECT via id uniquement
+        const idWhereMatch = whereMatch?.[1]?.match(/\bid\s*=\s*\?/i);
         const whereParams = extractWhereParams(baseSql, params);
-        try {
-          const [rows] = await conn.query(
-            `SELECT ${selectCols} FROM \`${table}\` ${whereSql} LIMIT 50`,
-            whereParams,
-          );
-          return { rows: parseJsonRows(Array.isArray(rows) ? rows : []) };
-        } catch { return { rows: [] }; }
+
+        if (idWhereMatch && whereParams.length > 0) {
+          // Retrouver uniquement par id (premier param du WHERE id=?)
+          try {
+            const [rows] = await conn.query(
+              `SELECT ${selectCols} FROM \`${table}\` WHERE id = ? LIMIT 1`,
+              [whereParams[0]],
+            );
+            return { rows: parseJsonRows(Array.isArray(rows) ? rows : []) };
+          } catch { return { rows: [] }; }
+        }
+
+        // Fallback : SELECT avec le WHERE original (peut échouer si condition sur colonne modifiée)
+        if (whereMatch) {
+          const whereSql = whereMatch[0];
+          try {
+            const [rows] = await conn.query(
+              `SELECT ${selectCols} FROM \`${table}\` ${whereSql} LIMIT 50`,
+              whereParams,
+            );
+            // Si on ne trouve rien avec le WHERE original (colonne modifiée), retourner ligne fictive avec id
+            if (rows.length === 0 && result.affectedRows > 0) {
+              return { rows: [{ id: whereParams[0] ?? true }] };
+            }
+            return { rows: parseJsonRows(Array.isArray(rows) ? rows : []) };
+          } catch { /* fallback ci-dessous */ }
+        }
+
+        // Dernier recours : retourner un objet minimal non-null pour signaler le succès
+        return { rows: [{ id: params[0] ?? true }] };
       }
       return { rows: [] };
     }
