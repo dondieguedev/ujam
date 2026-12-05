@@ -12,7 +12,7 @@ const Home = L(() => import('./pages/public/Home.jsx'));
 const { News, Article, Page } = { News: L(() => import('./pages/public/News.jsx')), Article: L(() => import('./pages/public/Article.jsx')), Page: L(() => import('./pages/public/Page.jsx')) };
 const Countries = L(() => import('./pages/public/Countries.jsx')), Country = L(() => import('./pages/public/Country.jsx')), Institutions = L(() => import('./pages/public/Institutions.jsx'));
 const Calls = L(() => import('./pages/public/Calls.jsx')), CallDetail = L(() => import('./pages/public/CallDetail.jsx')), Candidacy = L(() => import('./pages/public/Candidacy.jsx'));
-const Adhere = L(() => import('./pages/public/Adhere.jsx')), Login = L(() => import('./pages/public/Login.jsx')), Contact = L(() => import('./pages/public/Contact.jsx')), Invitation = L(() => import('./pages/public/Invitation.jsx')), Leadership = L(() => import('./pages/public/Leadership.jsx'));
+const Adhere = L(() => import('./pages/public/Adhere.jsx')), Login = L(() => import('./pages/public/Login.jsx')), Contact = L(() => import('./pages/public/Contact.jsx')), Invitation = L(() => import('./pages/public/Invitation.jsx'));
 const Projects = L(() => import('./pages/public/Projects.jsx')), ProjectDetail = L(() => import('./pages/public/ProjectDetail.jsx'));
 const Partners = L(() => import('./pages/public/Partners.jsx'));
 const { PayLink, PayReturn, MockPay, Verify } = { PayLink: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.PayLink }))), PayReturn: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.PayReturn }))), MockPay: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.MockPay }))), Verify: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.Verify }))) };
@@ -39,7 +39,6 @@ export default function App() {
     <Route element={<PublicLayout />}>
       <Route index element={<Home />} /><Route path="actualites" element={<News />} /><Route path="actualites/:slug" element={<Article />} /><Route path="p/:slug" element={<Page />} />
       <Route path="pays" element={<Countries />} /><Route path="pays/:iso" element={<Country />} /><Route path="institutions" element={<Institutions />} />
-      <Route path="leadership" element={<Leadership />} />
       <Route path="appels" element={<Calls />} /><Route path="appels/:id" element={<CallDetail />} /><Route path="candidature/:id" element={<Candidacy />} />
       <Route path="adherer" element={<Adhere />} /><Route path="contact" element={<Contact />} />
       <Route path="invitation/:token" element={<Invitation />} />
