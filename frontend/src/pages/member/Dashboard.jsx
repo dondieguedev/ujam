@@ -2,10 +2,68 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
-import { Alert, Async, Btn, Card, StatusBadge, fmtDate, useAsync } from '../../ui.jsx';
+import { Alert, Async, Btn, Card, Input, StatusBadge, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { PayPanel } from '../../pay.jsx';
+import { useState } from 'react';
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+/** Bloc de vérification d'un contact (email ou téléphone) */
+function VerifyContact({ type, identifier, onVerified }) {
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const toast = useToast();
+
+  const send = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api.post('/auth/verify-contact/request', { identifier });
+      setSent(true);
+      toast(`Code envoyé par ${type === 'email' ? 'e-mail' : 'WhatsApp'}`);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  const verify = async () => {
+    setBusy(true); setErr('');
+    try {
+      if (type === 'email') {
+        await api.post('/auth/verify-contact/confirm', { identifier, code });
+      } else {
+        await api.post('/auth/verify-contact/confirm-phone', { identifier, code });
+      }
+      onVerified();
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      {err && <Alert kind="err">{err}</Alert>}
+      {!sent
+        ? <Btn kind="secondary" small busy={busy} onClick={send}>
+            Envoyer un code de vérification ({type === 'email' ? 'e-mail' : 'WhatsApp'})
+          </Btn>
+        : <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: 8 }}>
+            <div style={{ flex: '1 1 180px' }}>
+              <label style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>
+                Code reçu par {type === 'email' ? 'e-mail' : 'WhatsApp'} ({identifier})
+              </label>
+              <Input inputMode="numeric" autoComplete="one-time-code" maxLength={8}
+                value={code} onChange={(e) => setCode(e.target.value)} />
+            </div>
+            <Btn busy={busy} disabled={code.length < 4} onClick={verify} style={{ marginBottom: 20 }}>
+              Vérifier
+            </Btn>
+            <Btn kind="secondary" small busy={busy} onClick={send} style={{ marginBottom: 20 }}>
+              Renvoyer
+            </Btn>
+          </div>}
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -14,8 +72,32 @@ export default function Dashboard() {
   const mand = useAsync(() => api.get('/me/mandates'), []);
   const pending = (pays.data ?? []).find((p) => !p.paid && p.purpose === 'adhesion');
 
+  const emailMissing = user.status === 'active' && !user.email_verified;
+  const phoneMissing = user.status === 'active' && !user.phone_verified;
+  const needsVerif = emailMissing || phoneMissing;
+
   return <>
     <h1>{t('member.hello')} {user.first_name}</h1>
+
+    {/* Alerte vérification contacts */}
+    {needsVerif && (
+      <Card className="mb" style={{ border: '2px solid var(--ujam-or)' }}>
+        <Alert kind="warn">
+          <b>Action requise :</b> veuillez vérifier{' '}
+          {emailMissing && phoneMissing ? 'votre e-mail et votre téléphone'
+            : emailMissing ? 'votre adresse e-mail'
+            : 'votre numéro de téléphone'}{' '}
+          pour sécuriser votre compte.
+        </Alert>
+        {emailMissing && user.email && (
+          <VerifyContact type="email" identifier={user.email} onVerified={refresh} />
+        )}
+        {phoneMissing && user.phone && (
+          <VerifyContact type="phone" identifier={user.phone} onVerified={refresh} />
+        )}
+      </Card>
+    )}
+
     {user.status === 'prospect' && pending && (
       <Card className="mb">
         <Alert kind="warn">
