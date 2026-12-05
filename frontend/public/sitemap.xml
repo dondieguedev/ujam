@@ -80,4 +80,10 @@
     <priority>0.4</priority>
   </url>
 
+  <url>
+    <loc>https://ujam54.com/projets</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+
 </urlset>

@@ -85,7 +85,8 @@ export function adminGroups(can, roles, t) {
       title: t('admin.content'),
       items: [
         { to: '/admin/articles', label: t('admin.articles'), show: can('content.edit') },
-        { to: '/admin/pages', label: t('admin.pages'), show: can('content.edit') },
+        { to: '/admin/projets',  label: 'Projets',           show: can('content.edit') },
+        { to: '/admin/pages',    label: t('admin.pages'),    show: can('content.edit') },
         { to: '/admin/visuels', label: t('admin.heroes'), show: can('country.hero') },
         { to: '/admin/messages', label: t('admin.messages'), show: can('content.publish') },
       ],

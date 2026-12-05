@@ -39,6 +39,9 @@ function getTitle(path, t, lang) {
   if (path.startsWith('/p/confidentialite')) return en ? 'Privacy' : 'Politique de confidentialité';
   if (path.startsWith('/p/mentions-legales'))return en ? 'Legal notice' : 'Mentions légales';
   if (path.startsWith('/p/'))               return en ? 'Page' : 'Page';
+  if (path.startsWith('/projets/'))       return en ? 'Project' : 'Projet';
+  if (path === '/projets')               return en ? 'Projects' : 'Projets';
+  if (path === '/admin/projets')         return en ? 'Projects' : 'Projets';
   if (path.startsWith('/invitation/'))       return en ? 'Invitation' : 'Invitation UJAM';
   if (path.startsWith('/verification/'))     return en ? 'Member verification' : 'Vérification membre';
 

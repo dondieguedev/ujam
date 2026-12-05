@@ -144,7 +144,20 @@ export function articleLd({ title, description, image, publishedAt, slug }) {
   };
 }
 
-/** Appel à candidature (JobPosting) */
+/** Projet UJAM (Event schema.org) */
+export function projectLd({ title, description, image, startDate, endDate, slug }) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: title,
+    description: description || title,
+    image: image ? [image] : [DEFAULT_IMAGE],
+    startDate: startDate ?? undefined,
+    endDate: endDate ?? undefined,
+    organizer: { '@type': 'Organization', name: SITE_NAME, url: BASE_URL },
+    url: `${BASE_URL}/projets/${slug}`,
+  };
+}
 export function jobPostingLd({ title, description, closesAt, unit }) {
   return {
     '@context': 'https://schema.org',
