@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, qs } from '../../api.js';
+import { api, qs, fileUrl } from '../../api.js';
 import { Async, Select, Reveal, fmtDate, useAsync } from '../../ui.jsx';
 import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
@@ -61,7 +61,7 @@ function MemberCard({ member, prominent }) {
       <div className="inst-member-photo-wrap">
         {member.photo
           ? <img
-              src={member.photo}
+              src={fileUrl(member.photo)}
               alt={member.name}
               className="inst-member-photo"
               loading="lazy"
