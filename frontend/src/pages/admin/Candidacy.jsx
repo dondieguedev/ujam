@@ -1,7 +1,9 @@
 import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api } from '../../api.js';
+import { api, fileUrl } from '../../api.js';
+
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 import { Alert, Async, Badge, Btn, Card, Field, Input, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { ReasonModal } from '../../admin.jsx';
 
@@ -18,7 +20,7 @@ export default function Candidacy() {
     <div className="grid c2 mt">
       <Card><h3 style={{ fontSize: 24 }}>Candidat</h3><dl className="kv"><dt>E-mail</dt><dd>{c.email ?? 'réservé à l’autorité'}</dd><dt>Téléphone</dt><dd>{c.phone ?? '-'}</dd><dt>Naissance</dt><dd>{a.birthDate ?? '-'}</dd><dt>Profession</dt><dd>{a.profession ?? '-'}</dd><dt>Déposée le</dt><dd>{fmtDate(c.submitted_at, true)}</dd></dl>
         {c.eligibility && <p>{c.eligibility.ok ? <Badge kind="ok">Éligibilité contrôlée</Badge> : <Badge kind="err">Non éligible</Badge>}</p>}</Card>
-      <Card><h3 style={{ fontSize: 24 }}>Pièces du dossier</h3>{call.requirements.map((r) => { const doc = documents.find((d) => d.requirement_key === r.key); return <p key={r.key}><b>{r.label}</b> : {r.kind === 'text' ? <span style={{ whiteSpace: 'pre-line' }}>{c.data?.[r.key] ?? <i className="soft">non renseigné</i>}</span> : doc ? <a href={`/api/admin/candidacies/${id}/documents/${r.key}`} target="_blank" rel="noreferrer">{doc.original_name} ({Math.round(doc.size / 1024)} Ko)</a> : <i className="soft">non fournie</i>}</p>; })}
+      <Card><h3 style={{ fontSize: 24 }}>Pièces du dossier</h3>{call.requirements.map((r) => { const doc = documents.find((d) => d.requirement_key === r.key); return <p key={r.key}><b>{r.label}</b> : {r.kind === 'text' ? <span style={{ whiteSpace: 'pre-line' }}>{c.data?.[r.key] ?? <i className="soft">non renseigné</i>}</span> : doc ? <a href={`${API_BASE}/api/admin/candidacies/${id}/documents/${r.key}`} target="_blank" rel="noreferrer">{doc.original_name} ({Math.round(doc.size / 1024)} Ko)</a> : <i className="soft">non fournie</i>}</p>; })}
         {call.steps.length > 0 && <><h4>Étapes</h4>{call.steps.map((s) => <p key={s.key} className="small">{progress.steps_done.includes(s.key) ? '✓' : '○'} {s.label} {s.key.startsWith('committee_') && !progress.steps_done.includes(s.key) && <Btn small kind="secondary" onClick={() => run(() => api.post(`/admin/candidacies/${id}/steps/${s.key}`), 'Étape validée')}>Valider</Btn>}</p>)}</>}</Card></div>
     <Card className="mt"><h3 style={{ fontSize: 24 }}>Avis de la commission</h3><p>{tally.accept} favorable(s) · {tally.reject} défavorable(s) · {tally.abstain} abstention(s){tally.avg_score != null && ` · note moyenne ${Math.round(tally.avg_score)}/100`}</p>
       {votes.map((x, i) => <p key={i} className="small"><b>{x.first_name} {x.last_name}</b> : {x.decision === 'accept' ? 'favorable' : x.decision === 'reject' ? 'défavorable' : 'abstention'}{x.score != null ? ` (${x.score}/100)` : ''}{x.comment ? ` - ${x.comment}` : ''}</p>)}

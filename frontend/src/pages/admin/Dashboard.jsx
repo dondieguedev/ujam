@@ -1,4 +1,6 @@
 import { api, qs } from '../../api.js';
+
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Bars, Card, Columns, Money, Select, useAsync } from '../../ui.jsx';
 import { useState } from 'react';
@@ -35,6 +37,6 @@ export default function Dashboard() {
         {d.finances && <Card><h3 style={{ fontSize: 24 }}>{i18n.resolvedLanguage === 'en' ? 'Revenue' : 'Encaissements'}</h3>{d.finances.by_currency.length ? d.finances.by_currency.map((c) => <p key={c.currency} style={{ fontSize: 24, margin: '0 0 8px' }}><b><Money amount={c.total} currency={c.currency} /></b> <span className="soft small">({c.n} {i18n.resolvedLanguage === 'en' ? 'payments' : 'paiements'})</span></p>) : <p className="empty">{i18n.resolvedLanguage === 'en' ? 'No revenue yet.' : 'Aucun encaissement.'}</p>}</Card>}
         {d.system && <Card><h3 style={{ fontSize: 24 }}>{i18n.resolvedLanguage === 'en' ? 'System' : 'Système'}</h3><dl className="kv"><dt>{i18n.resolvedLanguage === 'en' ? 'Open countries' : 'Pays ouverts'}</dt><dd>{d.system.countries_active} / {d.system.countries_total}</dd><dt>{i18n.resolvedLanguage === 'en' ? 'Blocked accounts' : 'Comptes bloqués'}</dt><dd>{d.system.blocked_accounts}</dd><dt>{i18n.resolvedLanguage === 'en' ? 'Failed sends (7d)' : 'Envois en échec (7 j)'}</dt><dd>{d.system.notifications_failed_7d}</dd><dt>{i18n.resolvedLanguage === 'en' ? 'Proofs to verify' : 'Preuves à vérifier'}</dt><dd>{d.system.proofs_waiting}</dd><dt>{i18n.resolvedLanguage === 'en' ? 'Audit events (24h)' : 'Actions tracées (24 h)'}</dt><dd>{d.system.audit_24h}</dd><dt>{i18n.resolvedLanguage === 'en' ? 'Email / WhatsApp' : 'E-mail / WhatsApp'}</dt><dd>{d.system.mail} / {d.system.whatsapp}</dd></dl></Card>}
       </div>
-      {(can('data.export') || can('data.export_limited')) && <p className="mt"><a className="btn secondary" href={`/api/admin/export/members.csv${country ? `?countryId=${country}` : ''}`}>{i18n.resolvedLanguage === 'en' ? 'Export members (CSV)' : 'Exporter les membres (CSV)'}</a></p>}
+      {(can('data.export') || can('data.export_limited')) && <p className="mt"><a className="btn secondary" href={`${API_BASE}/api/admin/export/members.csv${country ? `?countryId=${country}` : ''}`}>{i18n.resolvedLanguage === 'en' ? 'Export members (CSV)' : 'Exporter les membres (CSV)'}</a></p>}
     </>}</Async></>;
 }

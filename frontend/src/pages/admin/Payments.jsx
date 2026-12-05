@@ -1,6 +1,8 @@
 import { useLang } from '../../i18n/useLang.js';
 import { useState } from 'react';
 import { api, qs } from '../../api.js';
+
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Btn, Card, Input, Modal, Money, Pager, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { ReasonModal } from '../../admin.jsx';
@@ -24,7 +26,7 @@ function Detail({ id, onClose }) {
   return <Modal title="Paiement" onClose={onClose}>{err && <Alert kind="err">{err}</Alert>}<Async state={st}>{({ payment: p, proofs, events }) => <>
     <p><StatusBadge s={p.status} /> <b style={{ fontSize: 22 }}><Money amount={p.amount} currency={p.currency} /></b></p>
     <dl className="kv"><dt>Payeur</dt><dd>{p.payer_name}</dd><dt>Reçu</dt><dd>{p.receipt_number ?? '-'}</dd><dt>Moyen</dt><dd>{p.provider ?? '-'} {p.provider_ref ?? ''}</dd><dt>Créé</dt><dd>{fmtDate(p.created_at, true)}</dd>{p.paid_at && <><dt>Payé</dt><dd>{fmtDate(p.paid_at, true)}</dd></>}</dl>
-    {proofs.length > 0 && <><h4>Preuves de paiement</h4>{proofs.map((pr) => <Card key={pr.id} className="flat mb"><p><b>Réf. {pr.reference ?? '-'}</b> · <StatusBadge s={pr.status === 'pending' ? 'pending' : pr.status === 'approved' ? 'paid' : 'failed'} /> · {fmtDate(pr.created_at, true)}<br /><a href={`/api/admin/payments/${id}/proofs/${pr.id}/file`} target="_blank" rel="noreferrer">Ouvrir la pièce jointe</a>{pr.review_note && <><br /><span className="soft">{pr.review_note}</span></>}</p>
+    {proofs.length > 0 && <><h4>Preuves de paiement</h4>{proofs.map((pr) => <Card key={pr.id} className="flat mb"><p><b>Réf. {pr.reference ?? '-'}</b> · <StatusBadge s={pr.status === 'pending' ? 'pending' : pr.status === 'approved' ? 'paid' : 'failed'} /> · {fmtDate(pr.created_at, true)}<br /><a href={`${API_BASE}/api/admin/payments/${id}/proofs/${pr.id}/file`} target="_blank" rel="noreferrer">Ouvrir la pièce jointe</a>{pr.review_note && <><br /><span className="soft">{pr.review_note}</span></>}</p>
       {pr.status === 'pending' && can('payment.validate') && <div className="row"><Btn small onClick={async () => { try { await api.post(`/admin/payments/${id}/proofs/${pr.id}/review`, { approve: true }); toast('Paiement validé'); st.reload(); } catch (e) { setErr(e.message); } }}>Valider</Btn><Btn small kind="danger" onClick={() => setRev(pr)}>Refuser</Btn></div>}</Card>)}</>}
     {p.status === 'paid' && can('payment.validate') && <Btn kind="danger" small onClick={() => setRefund(true)}>Marquer comme remboursé</Btn>}
     <h4>Historique</h4>{events.map((e, i) => <p key={i} className="small">{fmtDate(e.at, true)} · {e.type}</p>)}

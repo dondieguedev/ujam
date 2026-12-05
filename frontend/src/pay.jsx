@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { api } from './api.js';
+import { api, fileUrl } from './api.js';
+
+const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 import { Alert, Btn, Input, Money, useToast } from './ui.jsx';
 
 /** Paiement : choix du moyen, redirection sécurisée, ou preuve de paiement hors ligne.
@@ -13,7 +15,7 @@ export function PayPanel({ payment, mode = {}, onChanged, allowLater = false }) 
   const token = mode.token;
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
 
-  if (payment.paid) return <Alert kind="ok"><b>Paiement reçu.</b> Reçu n° {payment.receipt_number}. {!token && <a href={`/api/payments/${payment.id}/receipt.pdf`} target="_blank" rel="noreferrer">Télécharger le reçu (PDF)</a>}</Alert>;
+  if (payment.paid) return <Alert kind="ok"><b>Paiement reçu.</b> Reçu n° {payment.receipt_number}. {!token && <a href={`${API_BASE}/api/payments/${payment.id}/receipt.pdf`} target="_blank" rel="noreferrer">Télécharger le reçu (PDF)</a>}</Alert>;
   if (payment.status === 'proof_submitted') return <Alert kind="warn"><b>Preuve de paiement reçue.</b> Elle est en cours de vérification par le trésorier. Vous serez prévenu(e) dès sa validation.</Alert>;
   const pay = () => run(async () => {
     const r = token ? await api.post('/pay/checkout', { payToken: token, provider: prov }) : await api.post(`/payments/${payment.id}/checkout`, { provider: prov });
