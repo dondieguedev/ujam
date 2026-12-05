@@ -22,6 +22,13 @@ export function invitationRoutes(ctx, r) {
 
     if (!b.email && !b.phone) throw bad('Fournissez un e-mail ou un numéro de téléphone');
 
+    if (b.phone) {
+      const ph = normPhone(b.phone);
+      if (!ph) throw bad('Numéro de téléphone invalide');
+      b.phone = ph;
+    }
+    if (b.email) b.email = b.email.trim().toLowerCase();
+
     // Vérifier que l'acteur couvre le territoire cible
     if (b.territoryId) {
       const ter = await ctx.db.one('select country_id from territories where id=$1', [b.territoryId]);
@@ -35,26 +42,111 @@ export function invitationRoutes(ctx, r) {
       }
     }
 
-    // Vérifier que le contact n'est pas déjà membre actif
-    if (b.email) {
-      const ex = await ctx.db.one(`select status from users where lower(email)=lower($1) and status<>'deleted'`, [b.email]);
-      if (ex && ex.status === 'active') throw conflict('Un compte actif existe déjà avec cet e-mail');
-    }
-    if (b.phone) {
-      const ph = normPhone(b.phone);
-      if (!ph) throw bad('Numéro de téléphone invalide');
-      const ex = await ctx.db.one(`select status from users where phone=$1 and status<>'deleted'`, [ph]);
-      if (ex && ex.status === 'active') throw conflict('Un compte actif existe déjà avec ce numéro');
-    }
+    // Contact ciblé (pour les vérifications anti-doublon)
+    const inv = await ctx.db.tx(async (q) => {
+      // 1) Le contact correspond-il déjà à un compte existant (membre actif, en attente, peu importe) ?
+      if (b.email) {
+        const ex = await q.one(
+          `select id, status, member_number from users where lower(email)=lower($1) and status<>'deleted'`,
+          [b.email]
+        );
+        if (ex) {
+          throw conflict(
+            ex.status === 'active'
+              ? `Un compte actif existe déjà avec cet e-mail${ex.member_number ? ` (membre n° ${ex.member_number})` : ''}`
+              : 'Un compte est déjà en cours de création avec cet e-mail',
+            'USER_EXISTS'
+          );
+        }
+      }
+      if (b.phone) {
+        const ex = await q.one(
+          `select id, status, member_number from users where phone=$1 and status<>'deleted'`,
+          [b.phone]
+        );
+        if (ex) {
+          throw conflict(
+            ex.status === 'active'
+              ? `Un compte actif existe déjà avec ce numéro${ex.member_number ? ` (membre n° ${ex.member_number})` : ''}`
+              : 'Un compte est déjà en cours de création avec ce numéro',
+            'USER_EXISTS'
+          );
+        }
+      }
 
-    const token = randomToken(32);
-    const inv = await ctx.db.one(
-      `insert into invitations(token, invited_by, email, phone, territory_id, require_payment, note)
-       values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-      [token, actor.id, b.email ?? null, b.phone ?? null, b.territoryId ?? null, b.requirePayment, b.note ?? null]
-    );
+      // 2) Une invitation en attente, pas encore expirée, existe-t-elle déjà pour ce contact ?
+      if (b.email) {
+        const pending = await q.one(
+          `select id, expires_at from invitations where status='pending' and expires_at > now() and lower(email)=lower($1)`,
+          [b.email]
+        );
+        if (pending) {
+          throw conflict(
+            `Une invitation est déjà en attente pour cet e-mail (expire le ${new Date(pending.expires_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}). Annulez-la ou renvoyez-la avant d'en créer une nouvelle.`,
+            'INVITATION_PENDING'
+          );
+        }
+      }
+      if (b.phone) {
+        const pending = await q.one(
+          `select id, expires_at from invitations where status='pending' and expires_at > now() and phone=$1`,
+          [b.phone]
+        );
+        if (pending) {
+          throw conflict(
+            `Une invitation est déjà en attente pour ce numéro (expire le ${new Date(pending.expires_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}). Annulez-la ou renvoyez-la avant d'en créer une nouvelle.`,
+            'INVITATION_PENDING'
+          );
+        }
+      }
 
-    const link = `${ctx.cfg.appUrl}/invitation/${token}`;
+      // 3) Le contact a-t-il déjà accepté une invitation (compte créé via invitation) ?
+      if (b.email) {
+        const accepted = await q.one(
+          `select i.id, u.member_number from invitations i
+           join users u on u.id = i.created_user_id and u.status<>'deleted'
+           where i.status='accepted' and lower(i.email)=lower($1)`,
+          [b.email]
+        );
+        if (accepted) {
+          throw conflict(
+            `Ce contact a déjà accepté une invitation et un compte a été créé${accepted.member_number ? ` (membre n° ${accepted.member_number})` : ''}`,
+            'INVITATION_ALREADY_ACCEPTED'
+          );
+        }
+      }
+      if (b.phone) {
+        const accepted = await q.one(
+          `select i.id, u.member_number from invitations i
+           join users u on u.id = i.created_user_id and u.status<>'deleted'
+           where i.status='accepted' and i.phone=$1`,
+          [b.phone]
+        );
+        if (accepted) {
+          throw conflict(
+            `Ce contact a déjà accepté une invitation et un compte a été créé${accepted.member_number ? ` (membre n° ${accepted.member_number})` : ''}`,
+            'INVITATION_ALREADY_ACCEPTED'
+          );
+        }
+      }
+
+      // Passer les invitations en attente expirées en statut 'expired'
+      if (b.email) {
+        await q.query(`update invitations set status='expired' where status='pending' and expires_at <= now() and lower(email)=lower($1)`, [b.email]);
+      }
+      if (b.phone) {
+        await q.query(`update invitations set status='expired' where status='pending' and expires_at <= now() and phone=$1`, [b.phone]);
+      }
+
+      const token = randomToken(32);
+      return q.one(
+        `insert into invitations(token, invited_by, email, phone, territory_id, require_payment, note)
+         values ($1,$2,$3,$4,$5,$6,$7) returning *`,
+        [token, actor.id, b.email ?? null, b.phone ?? null, b.territoryId ?? null, b.requirePayment, b.note ?? null]
+      );
+    });
+
+    const link = `${ctx.cfg.appUrl}/invitation/${inv.token}`;
     const expires = new Date(inv.expires_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const inviterName = `${actor.first_name ?? ''} ${actor.last_name ?? ''}`.trim() || 'L\'administration UJAM';
 
@@ -119,6 +211,14 @@ export function invitationRoutes(ctx, r) {
     const inv = await ctx.db.one('select * from invitations where id=$1', [req.params.id]);
     if (!inv) throw notFound('Invitation introuvable');
     if (inv.status !== 'pending') throw conflict('Cette invitation a déjà été utilisée ou annulée');
+
+    // Le contact est-il devenu membre depuis la création de l'invitation ?
+    if (inv.email || inv.phone) {
+      let member = null;
+      if (inv.email) member = await ctx.db.one(`select id, member_number from users where lower(email)=lower($1) and status<>'deleted'`, [inv.email]);
+      if (!member && inv.phone) member = await ctx.db.one(`select id, member_number from users where phone=$1 and status<>'deleted'`, [inv.phone]);
+      if (member) throw conflict(`Ce contact est déjà membre${member.member_number ? ` (n° ${member.member_number})` : ''}. Annulez cette invitation.`, 'ALREADY_MEMBER');
+    }
 
     // Prolonger de 72h depuis maintenant
     const newExpiry = new Date(Date.now() + 72 * 3600 * 1000);
@@ -232,16 +332,36 @@ export function invitationRoutes(ctx, r) {
     const phone = normPhone(b.phone);
     if (!phone) throw bad('Numéro de téléphone invalide');
 
+    // Réserver atomiquement l'invitation : la marquer 'accepted' uniquement si encore 'pending'.
+    // Empêche un double-soumission (double-clic, retry) de créer deux comptes.
+    const claimed = await ctx.db.one(
+      `update invitations set status='accepted', accepted_at=now()
+        where id=$1 and status='pending' and expires_at > now()
+        returning id`,
+      [inv.id]
+    );
+    if (!claimed) throw conflict('Cette invitation est déjà en cours de traitement ou a expiré. Rechargez la page.', 'INVITATION_CLAIMED');
+
     // Créer le compte et envoyer les OTPs
     const requirePayment = inv.require_payment === true || inv.require_payment === 1;
-    const { user, fee } = await ctx.members.startAdhesion(
-      { ...b, phone, createdVia: 'invitation' },
-      { ip: req.ip, createdVia: 'invitation', skipPayment: !requirePayment }
-    );
+    let user, fee;
+    try {
+      ({ user, fee } = await ctx.members.startAdhesion(
+        { ...b, phone, createdVia: 'invitation' },
+        { ip: req.ip, createdVia: 'invitation', skipPayment: !requirePayment }
+      ));
+    } catch (e) {
+      // Échec de création : libérer l'invitation pour permettre un nouveau formulaire
+      await ctx.db.query(
+        `update invitations set status='pending', accepted_at=null where id=$1 and status='accepted'`,
+        [inv.id]
+      ).catch(() => {});
+      throw e;
+    }
 
-    // Marquer l'invitation comme acceptée
+    // Associer l'utilisateur créé
     await ctx.db.query(
-      `update invitations set status='accepted', accepted_at=now(), created_user_id=$2 where id=$1`,
+      `update invitations set created_user_id=$2 where id=$1`,
       [inv.id, user.id]
     );
 
