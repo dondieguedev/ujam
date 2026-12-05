@@ -171,7 +171,7 @@ export function createBureaus(ctx) {
       const m = await ctx.db.tx(async (q) => {
         const locked = await q.one('select seats from positions where id=$1 for update', [positionId]);
         const filled = (await q.one(`select count(*)::int n from mandates where position_id=$1 and status='active'`, [positionId])).n;
-        if (filled >= locked.seats) throw conflict('Ce poste vient d'être pourvu');
+        if (filled >= locked.seats) throw conflict(`Ce poste vient d’être pourvu`);
         return api.insertMandate(q, { bureau, position, userId: u.id, startDate, appointedBy: actor.id, overrideReason: soft ? overrideReason : null, actor, decree: decree?.generate ? decree : null });
       });
 
