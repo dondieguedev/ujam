@@ -263,10 +263,8 @@ export async function memberCardPdf({
   const PH_W = 76, PH_H = 92;
 
   if (photo && photo.length > 0) {
-    doc.save();
-    doc.rect(PH_X, PH_Y, PH_W, PH_H).clip();
+    // Dessiner la photo sans clip (évite les problèmes de state PDFKit)
     doc.image(photo, PH_X, PH_Y, { width: PH_W, height: PH_H, cover: [PH_W, PH_H] });
-    doc.restore();
     doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.nuit).stroke();
   } else {
     doc.rect(PH_X, PH_Y, PH_W, PH_H).fill('#E8E8E8');
@@ -276,22 +274,21 @@ export async function memberCardPdf({
   }
 
   if (mandates.length > 0) {
-    let my = PH_Y + PH_H + 5;
-    // Vérifier qu'on a de la place (au moins 15pt par mandat avant le pied)
+    const my0 = PH_Y + PH_H + 5;
     const maxY = BODY_Y + BODY_H - 5;
-    if (my < maxY) {
-      doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
-      my += 3;
-      for (const m of mandates.slice(0, 3)) {
-        if (my + 18 > maxY) break;
-        doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(7).text(m.position, PH_X, my, { width: PH_W, lineBreak: false });
-        my += 9;
-        if (my + 9 <= maxY) {
-          doc.fillColor(C.gris).font('Helvetica').fontSize(6).text(m.bureau, PH_X, my, { width: PH_W, lineBreak: false });
-          my += 9;
-        }
-        my += 2;
+    doc.rect(PH_X, my0 - 1, PH_W, 0.5).fill(C.or);
+    let my = my0 + 3;
+    for (const m of mandates.slice(0, 2)) {
+      if (my + 8 > maxY) break;
+      doc.fillColor(C.bleu).font('Helvetica-Bold').fontSize(7)
+         .text(String(m.position ?? ''), PH_X, my, { width: PH_W, lineBreak: false });
+      my += 9;
+      if (my + 7 <= maxY && m.bureau) {
+        doc.fillColor(C.gris).font('Helvetica').fontSize(6)
+           .text(String(m.bureau ?? ''), PH_X, my, { width: PH_W, lineBreak: false });
+        my += 8;
       }
+      my += 2;
     }
   }
 
