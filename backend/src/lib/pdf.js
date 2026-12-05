@@ -290,6 +290,9 @@ export async function memberCardPdf({
       }
       my += 2;
     }
+  }     my += 2;
+      }
+    }
   }
 
   doc.rect(COL1_W, BODY_Y, 0.5, BODY_H).fill(C.ligne);
