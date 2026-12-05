@@ -104,7 +104,7 @@ function InvitationDetail({ id, onClose, isRoot }) {
         const statusDisplay = isExpired ? 'expired' : inv.status;
         const memberCreated = !!inv.created_user_id;
         const memberActive = inv.created_status === 'active';
-        const canForceActivate = isRoot && inv.status === 'accepted' && memberCreated && !memberActive;
+        const canForceActivate = isRoot && inv.status === 'accepted' && memberCreated && !memberActive && inv.created_status !== 'deleted';
         const canReset = isRoot && (inv.status === 'accepted' || isExpired);
         const link = `${window.location.origin}/invitation/${inv.token}`;
 
