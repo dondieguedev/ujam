@@ -445,19 +445,20 @@ export function invitationRoutes(ctx, r) {
   r.post('/public/invitation/:token/accept', wrap(async (req, res) => {
     await ctx.auth.rl(`inv:ip:${req.ip}`, 10, 3600);
 
-    // Chercher l'invitation par token, peu importe le statut pour l'instant
-    const inv = await ctx.db.one(
-      'select * from invitations where token=$1',
-      [req.params.token]
-    );
-    if (!inv) throw notFound('Invitation introuvable, expirée ou déjà utilisée');
+    // Chercher l'invitation par token (tous statuts)
+    const inv = await ctx.db.one('select * from invitations where token=$1', [req.params.token]);
+    if (!inv) throw notFound('Invitation introuvable ou expirée');
 
-    // Si déjà acceptée avec un compte créé → réponse idempotente (double-clic / retry réseau)
+    // CAS IDEMPOTENT : déjà acceptée avec un compte créé et vivant
+    // → double-clic, retry réseau, rechargement de page après soumission
     if (inv.status === 'accepted' && inv.created_user_id) {
-      const existingUser = await ctx.db.one('select * from users where id=$1', [inv.created_user_id]);
-      if (existingUser && existingUser.status !== 'deleted') {
+      const existingUser = await ctx.db.one(
+        `select * from users where id=$1 and status<>'deleted'`,
+        [inv.created_user_id]
+      );
+      if (existingUser) {
         const requirePayment = inv.require_payment === true || inv.require_payment === 1;
-        // Renvoyer les OTPs si les contacts ne sont pas encore vérifiés
+        // Renvoyer les OTPs si nécessaire (rate-limit absorbé silencieusement)
         if (!existingUser.email_verified_at && existingUser.email) {
           await ctx.auth.requestOtp({ identifier: existingUser.email, purpose: 'verify', userId: existingUser.id, ip: req.ip }).catch(() => {});
         }
@@ -475,13 +476,19 @@ export function invitationRoutes(ctx, r) {
           next: 'verify_contact',
         });
       }
+      // accepted mais created_user_id pointe vers un compte deleted → libérer
+      await ctx.db.query(
+        `update invitations set status='pending', accepted_at=null, created_user_id=null where id=$1`,
+        [inv.id]
+      );
+      inv.status = 'pending';
     }
 
-    // Pour toute autre situation (cancelled, expired, ou accepted sans compte) → erreur
-    if (inv.status !== 'pending') {
-      throw notFound('Invitation introuvable, expirée ou déjà utilisée');
-    }
+    // Statuts bloquants
+    if (inv.status === 'cancelled') throw notFound('Cette invitation a été annulée');
+    if (inv.status !== 'pending') throw notFound('Invitation introuvable ou expirée');
 
+    // Vérification expiration
     const stillValid = await ctx.db.one(
       'select 1 x from invitations where token=$1 and expires_at > NOW()',
       [req.params.token]
@@ -506,15 +513,47 @@ export function invitationRoutes(ctx, r) {
     const phone = normPhone(b.phone);
     if (!phone) throw bad('Numéro de téléphone invalide');
 
-    // Réserver atomiquement l'invitation : la marquer 'accepted' uniquement si encore 'pending'.
-    // Empêche un double-soumission (double-clic, retry) de créer deux comptes.
+    // Vérifier en amont si l'email/téléphone n'est pas déjà pris par un compte vivant
+    // → erreur claire AVANT le claim atomique pour éviter de bloquer l'invitation
+    const byEmail = b.email ? await ctx.db.one(
+      `select id, status, member_number from users where lower(email)=lower($1) and status<>'deleted'`,
+      [b.email]
+    ) : null;
+    if (byEmail && byEmail.status !== 'prospect') {
+      throw conflict(
+        byEmail.status === 'active'
+          ? `Un compte actif existe déjà avec cet e-mail${byEmail.member_number ? ` (n° ${byEmail.member_number})` : ''}. Connectez-vous.`
+          : 'Un compte est déjà en cours de création avec cet e-mail.',
+        'ACCOUNT_EXISTS'
+      );
+    }
+    const byPhone = await ctx.db.one(
+      `select id, status from users where phone=$1 and status<>'deleted'`,
+      [phone]
+    );
+    if (byPhone && (!byEmail || byPhone.id !== byEmail.id) && byPhone.status !== 'prospect') {
+      throw conflict('Ce numéro de téléphone est déjà utilisé par un autre compte.', 'ACCOUNT_EXISTS');
+    }
+
+    // Claim atomique : passer à 'accepted' seulement si encore 'pending' et non expiré
     const claimed = await ctx.db.one(
       `update invitations set status='accepted', accepted_at=now()
-        where id=$1 and status='pending' and expires_at > now()
-        returning id`,
+       where id=$1 and status='pending' and expires_at > now()
+       returning id`,
       [inv.id]
     );
-    if (!claimed) throw conflict('Cette invitation est déjà en cours de traitement ou a expiré. Rechargez la page.', 'INVITATION_CLAIMED');
+    if (!claimed) {
+      // Entre la vérification et le claim, l'invitation a changé → vérifier si idempotent
+      const rechk = await ctx.db.one('select * from invitations where id=$1', [inv.id]);
+      if (rechk?.status === 'accepted' && rechk?.created_user_id) {
+        const eu = await ctx.db.one(`select * from users where id=$1 and status<>'deleted'`, [rechk.created_user_id]);
+        if (eu) {
+          const rp = rechk.require_payment === true || rechk.require_payment === 1;
+          return res.status(200).json({ ok: true, resumed: true, identifier: eu.email, phone: eu.phone, member_number: eu.member_number, require_payment: rp, fee: null, next: 'verify_contact' });
+        }
+      }
+      throw conflict('Cette invitation a déjà été utilisée ou a expiré. Rechargez la page.', 'INVITATION_CLAIMED');
+    }
 
     // Créer le compte et envoyer les OTPs
     const requirePayment = inv.require_payment === true || inv.require_payment === 1;
@@ -525,19 +564,19 @@ export function invitationRoutes(ctx, r) {
         { ip: req.ip, createdVia: 'invitation', skipPayment: !requirePayment }
       ));
     } catch (e) {
-      // Échec de création : libérer l'invitation pour permettre un nouveau formulaire
+      // Échec création → libérer l'invitation pour permettre une nouvelle tentative
       await ctx.db.query(
-        `update invitations set status='pending', accepted_at=null where id=$1 and status='accepted'`,
+        `update invitations set status='pending', accepted_at=null where id=$1`,
         [inv.id]
       ).catch(() => {});
       throw e;
     }
 
-    // Associer l'utilisateur créé
-    await ctx.db.query(
-      `update invitations set created_user_id=$2 where id=$1`,
-      [inv.id, user.id]
-    );
+    // Associer l'utilisateur créé et envoyer l'OTP WhatsApp
+    await ctx.db.query(`update invitations set created_user_id=$2 where id=$1`, [inv.id, user.id]);
+    if (user.phone) {
+      await ctx.auth.requestOtp({ identifier: user.phone, purpose: 'verify', userId: user.id, ip: req.ip }).catch(() => {});
+    }
 
     await ctx.audit({
       system: true, action: 'invitation.accepted', resourceType: 'invitation', resourceId: inv.id,

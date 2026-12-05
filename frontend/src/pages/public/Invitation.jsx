@@ -206,8 +206,6 @@ function InvitationForm({ inv, token, refresh }) {
         consent: true,
       });
       setDone(r);
-      // Envoyer aussi l'OTP WhatsApp
-      if (r.phone) await api.post('/auth/verify-contact/request', { identifier: r.phone }).catch(() => {});
       go(f.step + 1);
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -317,7 +315,7 @@ function InvitationForm({ inv, token, refresh }) {
             </dl>
             <Check checked={f.consent} onChange={set('consent')} label="Je certifie l'exactitude des informations fournies et j'accepte le traitement de mes données personnelles." />
             <Check checked={f.statutes} onChange={set('statutes')} label={<>J'accepte les <Link to="/p/statuts" target="_blank">statuts</Link> et les <Link to="/p/conditions" target="_blank">conditions d'utilisation</Link> de l'UJAM.</>} />
-            <div className="row mt"><Btn kind="secondary" onClick={() => go(1)}>Retour</Btn><Btn busy={busy} disabled={!f.consent || !f.statutes} onClick={submit}>Valider</Btn></div>
+            <div className="row mt"><Btn kind="secondary" onClick={() => go(1)}>Retour</Btn><Btn busy={busy} disabled={busy || !f.consent || !f.statutes} onClick={submit}>Valider</Btn></div>
           </div>
         )}
 
