@@ -26,6 +26,7 @@ export function governanceRoutes(ctx, r) {
               end:      m.end_date,
               bio:      m.show_public ? m.bio : null,
               photo:    m.show_public && m.photo_file_id ? `/api/public/photos/${m.user_id}` : null,
+              sex:      m.sex ?? 'X',
             }))
             .filter((m) => m.name),
         });

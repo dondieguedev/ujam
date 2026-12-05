@@ -12,17 +12,65 @@ const LEVEL_CONFIG = {
   communal:     { label: 'Bureaux Communaux',       icon: '🏘', color: 'var(--link)', cols: 2 },
 };
 
+/** Avatar SVG par défaut selon le sexe */
+function DefaultAvatar({ sex, size = 90, fontSize = 28 }) {
+  // Couleurs selon le sexe
+  const bg = sex === 'F' ? 'var(--ujam-bleu-ciel)' : sex === 'M' ? 'var(--ujam-nuit)' : 'var(--ujam-bleu-profond)';
+  const fg = sex === 'F' ? 'var(--ujam-nuit)' : 'var(--ujam-jaune)';
+  // Silhouettes SVG distinctes
+  const icon = sex === 'F' ? (
+    // Silhouette femme (robe/jupe)
+    <g fill={fg}>
+      {/* tête */}
+      <circle cx="50" cy="30" r="16" />
+      {/* corps avec robe */}
+      <path d="M34 50 Q50 44 66 50 L72 90 H28 Z" />
+    </g>
+  ) : (
+    // Silhouette homme (pantalon)
+    <g fill={fg}>
+      {/* tête */}
+      <circle cx="50" cy="30" r="16" />
+      {/* torse */}
+      <path d="M34 50 Q50 44 66 50 L64 72 H36 Z" />
+      {/* jambes */}
+      <rect x="34" y="72" width="12" height="18" rx="3" />
+      <rect x="54" y="72" width="12" height="18" rx="3" />
+    </g>
+  );
+
+  return (
+    <svg
+      width={size} height={size} viewBox="0 0 100 100"
+      xmlns="http://www.w3.org/2000/svg"
+      style={{ borderRadius: '50%', border: '3px solid var(--accent)', background: bg, flexShrink: 0, display: 'block' }}
+      aria-hidden="true"
+    >
+      {icon}
+    </svg>
+  );
+}
+
 /** Carte d'un membre - format institutionnel */
 function MemberCard({ member, prominent }) {
-  const initials = member.name.split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+  const avatarSize = prominent ? 110 : 90;
 
   return (
     <div className={`inst-member-card${prominent ? ' inst-member-prominent' : ''}`}>
       {/* Photo */}
       <div className="inst-member-photo-wrap">
         {member.photo
-          ? <img src={member.photo} alt={member.name} className="inst-member-photo" loading="lazy" />
-          : <div className="inst-member-avatar" aria-hidden="true">{initials}</div>}
+          ? <img
+              src={member.photo}
+              alt={member.name}
+              className="inst-member-photo"
+              loading="lazy"
+              onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextSibling.style.display = 'block'; }}
+            />
+          : null}
+        <div style={{ display: member.photo ? 'none' : 'block' }}>
+          <DefaultAvatar sex={member.sex} size={avatarSize} />
+        </div>
       </div>
       {/* Infos */}
       <div className="inst-member-body">
