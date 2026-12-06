@@ -85,7 +85,7 @@ export default function PdfInline({ att, url, downloadUrl, onClose }) {
         <button type="button" style={iconBtn} aria-label="Zoomer"
           onClick={() => setZoom((z) => Math.min(3, +(z + 0.25).toFixed(2)))}>+</button>
         <button type="button" style={iconBtn} aria-label={full ? 'Quitter le plein écran' : 'Plein écran'}
-          onClick={() => setFull((f) => !f)}>{full ? '🗗' : '⛶'}</button>
+          onClick={() => setFull((f) => !f)}>{full ? 'Réduire' : 'Plein écran'}</button>
         <a
           href={downloadUrl}
           download={att.original_name}

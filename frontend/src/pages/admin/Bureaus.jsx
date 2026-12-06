@@ -478,7 +478,7 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
                 <Btn small kind="secondary" onClick={() => setSigOpen(true)}>Modifier</Btn>
                 <Btn small kind="secondary" onClick={() => setSigData(null)}>Effacer</Btn>
               </div>
-            : <Btn kind="secondary" onClick={() => setSigOpen(true)}>✍ Apposer la signature</Btn>}
+            : <Btn kind="secondary" onClick={() => setSigOpen(true)}>Apposer la signature</Btn>}
         </div>
       </div>}
 

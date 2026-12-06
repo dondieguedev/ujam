@@ -188,12 +188,12 @@ function InvitationDetail({ id, onClose, isRoot }) {
             <div className="row mt" style={{ flexWrap: 'wrap' }}>
               {canForceActivate && (
                 <Btn kind="strong" onClick={forceActivate}>
-                  ✓ Forcer l'activation
+                  Forcer l'activation
                 </Btn>
               )}
               {canReset && (
                 <Btn kind="danger" onClick={() => setAct('reset')}>
-                  ↩ Réinitialiser et renvoyer
+                  Réinitialiser et renvoyer
                 </Btn>
               )}
               {!canForceActivate && !canReset && inv.status !== 'cancelled' && (

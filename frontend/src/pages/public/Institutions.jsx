@@ -5,11 +5,11 @@ import { Async, Select, Reveal, fmtDate, useAsync } from '../../ui.jsx';
 import { useSeo, breadcrumbLd } from '../../seo.jsx';
 
 const LEVEL_CONFIG = {
-  leadership:   { label: 'Leadership Continental', icon: '🌍', color: 'var(--ujam-or)', cols: 3 },
-  coordination: { label: 'Bureau de Coordination', icon: '🤝', color: 'var(--ujam-bleu-profond)', cols: 3 },
-  national:     { label: 'Bureaux Nationaux',       icon: '🏛', color: 'var(--ujam-bleu-profond)', cols: 3 },
-  departmental: { label: 'Bureaux Départementaux',  icon: '📍', color: 'var(--link)', cols: 2 },
-  communal:     { label: 'Bureaux Communaux',       icon: '🏘', color: 'var(--link)', cols: 2 },
+  leadership:   { label: 'Leadership Continental', color: 'var(--ujam-or)', cols: 3 },
+  coordination: { label: 'Bureau de Coordination', color: 'var(--ujam-bleu-profond)', cols: 3 },
+  national:     { label: 'Bureaux Nationaux',       color: 'var(--ujam-bleu-profond)', cols: 3 },
+  departmental: { label: 'Bureaux Départementaux',  color: 'var(--link)', cols: 2 },
+  communal:     { label: 'Bureaux Communaux',       color: 'var(--link)', cols: 2 },
 };
 
 /** Avatar SVG par défaut selon le sexe */
