@@ -63,7 +63,7 @@ export function Hero({ iso, fallbackTitle, fallbackSub, children }) {
         {slides.map((s, k) => (
           <button key={s.id} className={k === i ? 'on' : ''} onClick={() => setI(k)} aria-label={`Diapositive ${k + 1}`} aria-current={k === i}>{k + 1}</button>
         ))}
-        <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Reprendre' : 'Pause'} className={paused ? 'on' : ''}>{paused ? '&#9654;' : '&#9646;&#9646;'}</button>
+        <button onClick={() => setPaused(!paused)} aria-label={paused ? 'Reprendre' : 'Pause'} className={paused ? 'on' : ''}>{paused ? '\u25B6' : '\u258A\u258A'}</button>
       </div></div>
     )}
     {children}
