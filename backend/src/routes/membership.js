@@ -268,4 +268,23 @@ export function membershipRoutes(ctx, r) {
     await ctx.payments.refund(u, p.id, b.reason);
     res.json({ ok: true });
   }));
+
+  /* Suppression définitive d'un paiement — super-administrateur uniquement */
+  r.delete('/admin/payments/:id', wrap(async (req, res) => {
+    const u = need(req);
+    if (!u.is_root) throw forbidden('Réservé au super-administrateur');
+    const p = await ctx.payments.get(req.params.id);
+    if (p.status === 'paid') throw bad('Un paiement effectué ne peut pas être supprimé. Utilisez "Rembourser" à la place.', 'PAYMENT_PAID');
+    await step(req);
+    await ctx.db.tx(async (q) => {
+      // Supprimer les preuves et leurs fichiers
+      const proofs = await q.query('select file_id from payment_proofs where payment_id=$1', [p.id]);
+      for (const pr of proofs) { if (pr.file_id) await ctx.files.remove(pr.file_id).catch(() => {}); }
+      await q.query('delete from payment_proofs where payment_id=$1', [p.id]);
+      await q.query('delete from payment_events where payment_id=$1', [p.id]);
+      await q.query('delete from payments where id=$1', [p.id]);
+      await ctx.audit({ actor: u, action: 'payment.delete', resourceType: 'payment', resourceId: p.id, countryId: p.country_id, meta: { amount: p.amount, status: p.status, payer: p.payer_name } }, q);
+    });
+    res.json({ ok: true });
+  }));
 }

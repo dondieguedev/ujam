@@ -20,17 +20,20 @@ export default function Payments() {
 }
 
 function Detail({ id, onClose }) {
-  const { can } = useAuth(); const toast = useToast();
+  const { can, user } = useAuth(); const toast = useToast();
   const st = useAsync(() => api.get(`/admin/payments/${id}`), [id]);
-  const [rev, setRev] = useState(null), [refund, setRefund] = useState(false), [err, setErr] = useState('');
+  const [rev, setRev] = useState(null), [refund, setRefund] = useState(false), [del, setDel] = useState(false), [err, setErr] = useState('');
   return <Modal title="Paiement" onClose={onClose}>{err && <Alert kind="err">{err}</Alert>}<Async state={st}>{({ payment: p, proofs, events }) => <>
     <p><StatusBadge s={p.status} /> <b style={{ fontSize: 22 }}><Money amount={p.amount} currency={p.currency} /></b></p>
     <dl className="kv"><dt>Payeur</dt><dd>{p.payer_name}</dd><dt>Reçu</dt><dd>{p.receipt_number ?? '-'}</dd><dt>Moyen</dt><dd>{p.provider ?? '-'} {p.provider_ref ?? ''}</dd><dt>Créé</dt><dd>{fmtDate(p.created_at, true)}</dd>{p.paid_at && <><dt>Payé</dt><dd>{fmtDate(p.paid_at, true)}</dd></>}</dl>
     {proofs.length > 0 && <><h4>Preuves de paiement</h4>{proofs.map((pr) => <Card key={pr.id} className="flat mb"><p><b>Réf. {pr.reference ?? '-'}</b> · <StatusBadge s={pr.status === 'pending' ? 'pending' : pr.status === 'approved' ? 'paid' : 'failed'} /> · {fmtDate(pr.created_at, true)}<br /><a href={`${API_BASE}/api/admin/payments/${id}/proofs/${pr.id}/file`} target="_blank" rel="noreferrer">Ouvrir la pièce jointe</a>{pr.review_note && <><br /><span className="soft">{pr.review_note}</span></>}</p>
       {pr.status === 'pending' && can('payment.validate') && <div className="row"><Btn small onClick={async () => { try { await api.post(`/admin/payments/${id}/proofs/${pr.id}/review`, { approve: true }); toast('Paiement validé'); st.reload(); } catch (e) { setErr(e.message); } }}>Valider</Btn><Btn small kind="danger" onClick={() => setRev(pr)}>Refuser</Btn></div>}</Card>)}</>}
     {p.status === 'paid' && can('payment.validate') && <Btn kind="danger" small onClick={() => setRefund(true)}>Marquer comme remboursé</Btn>}
+    {user?.is_root && p.status !== 'paid' && <Btn kind="danger" small onClick={() => setDel(true)}>Supprimer ce paiement</Btn>}
     <h4>Historique</h4>{events.map((e, i) => <p key={i} className="small">{fmtDate(e.at, true)} · {e.type}</p>)}
     <div className="row mt"><Btn kind="secondary" onClick={onClose}>Fermer</Btn></div>
     {rev && <ReasonModal title="Refuser la preuve" danger onClose={() => setRev(null)} onSubmit={async (note) => { await api.post(`/admin/payments/${id}/proofs/${rev.id}/review`, { approve: false, note }); toast('Preuve refusée'); st.reload(); }} />}
-    {refund && <ReasonModal title="Remboursement" danger onClose={() => setRefund(false)} onSubmit={async (reason) => { await api.post(`/admin/payments/${id}/refund`, { reason }); toast('Paiement marqué remboursé'); st.reload(); }}><Alert kind="warn">Cette action enregistre le remboursement ; le virement lui-même se fait en dehors de la plateforme.</Alert></ReasonModal>}</>}</Async></Modal>;
+    {refund && <ReasonModal title="Remboursement" danger onClose={() => setRefund(false)} onSubmit={async (reason) => { await api.post(`/admin/payments/${id}/refund`, { reason }); toast('Paiement marqué remboursé'); st.reload(); }}><Alert kind="warn">Cette action enregistre le remboursement ; le virement lui-même se fait en dehors de la plateforme.</Alert></ReasonModal>}
+    {del && <ReasonModal title="Supprimer le paiement" danger confirmWord={p.payer_name?.split(' ')[0]} submit="Supprimer définitivement" onClose={() => setDel(false)} onSubmit={async () => { await api.del(`/admin/payments/${id}`); toast('Paiement supprimé'); onClose(); }}><Alert kind="err">Cette suppression est irréversible. Le paiement et ses preuves seront définitivement effacés. Pour confirmer, saisissez le prénom du payeur.</Alert></ReasonModal>}
+  </>}</Async></Modal>;
 }
