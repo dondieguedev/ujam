@@ -133,6 +133,23 @@ export function createApp(ctx, extraRoutes = []) {
   authRoutes(ctx, router);
   coreRoutes(ctx, router);
   for (const r of extraRoutes) r(ctx, router);
+
+  // ── Middleware maintenance ──────────────────────────────────────────────
+  // Bloque toutes les routes authentifiées si maintenance=true, sauf le super-admin
+  router.use(async (req, res, next) => {
+    try {
+      // Routes publiques toujours accessibles
+      const pub = /^(\/public\/|\/auth\/|\/adhesions|\/payments\/|\/pay\/)/.test(req.path);
+      if (pub) return next();
+      const features = await ctx.settings.get('features');
+      if (!features.maintenance) return next();
+      // Super-admin passe toujours
+      if (req.user?.is_root) return next();
+      // Toute autre route protégée → 503
+      return res.status(503).json({ error: { code: 'MAINTENANCE', message: 'Site en maintenance' } });
+    } catch { next(); }
+  });
+
   app.use('/api', router);
   app.use('/api', (req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route introuvable' } }));
 

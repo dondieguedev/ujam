@@ -38,7 +38,7 @@ export const REGISTRY = {
   'site': { group: 'Site public', label: 'Identité et coordonnées du site', schema: z.object({ name: z.string(), tagline: z.string(), contact_email: z.string(), contact_phone: z.string(), footer: z.string(), facebook: z.string().optional(), x: z.string().optional(), youtube: z.string().optional() }),
     def: { name: 'UJAM', tagline: 'Union des Jeunes d’Afrique et Madagascar', contact_email: '', contact_phone: '', footer: '© UJAM · Union des Jeunes d’Afrique et Madagascar' } },
   'templates': { group: 'Notifications', label: 'Remplacement de textes de messages (clé : modèle.canal)', schema: z.record(z.string(), z.string()), def: {} },
-  'features': { group: 'Fonctionnalités', label: 'Activation des fonctionnalités', schema: z.object({ calls_type_b: z.boolean(), contact_form: z.boolean(), public_stats: z.boolean() }), def: { calls_type_b: true, contact_form: true, public_stats: true } },
+  'features': { group: 'Fonctionnalités', label: 'Activation des fonctionnalités', schema: z.object({ calls_type_b: z.boolean(), contact_form: z.boolean(), public_stats: z.boolean(), maintenance: z.boolean() }), def: { calls_type_b: true, contact_form: true, public_stats: true, maintenance: false } },
 };
 
 export function createSettings(ctx) {

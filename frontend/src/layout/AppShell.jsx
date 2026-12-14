@@ -3,20 +3,38 @@ import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth.jsx';
 import { Header, Footer } from './PublicLayout.jsx';
-import { Btn, Spinner, useAsync } from '../ui.jsx';
+import { Btn, Spinner, useAsync, useToast } from '../ui.jsx';
 import { api } from '../api.js';
 
 export function Shell({ groups, area }) {
   const { user, loading, logout, isAdmin } = useAuth();
   const { t } = useTranslation();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [maintBusy, setMaintBusy] = useState(false);
   const loc = useLocation();
   const menu = useAsync(() => api.get('/public/menu'), []);
   const site = useAsync(() => api.get('/public/site'), []);
+  const isMaintenance = site.data?.features?.maintenance === true;
+
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
   if (loading) return <Spinner />;
   if (!user) return <Navigate to={`/connexion?next=${encodeURIComponent(loc.pathname)}`} replace />;
   if (area === 'admin' && !isAdmin) return <Navigate to="/espace" replace />;
+
+  const toggleMaintenance = async () => {
+    if (!confirm(isMaintenance
+      ? 'Désactiver la maintenance ? Le site redeviendra accessible à tous.'
+      : 'Activer la maintenance ? Tous les utilisateurs (sauf vous) seront bloqués immédiatement.')) return;
+    setMaintBusy(true);
+    try {
+      await api.post('/admin/maintenance', { enabled: !isMaintenance });
+      toast(isMaintenance ? 'Maintenance désactivée — site accessible' : 'Maintenance activée — site bloqué');
+      site.reload();
+    } catch (e) { toast(e.message, 'err'); }
+    setMaintBusy(false);
+  };
+
   return <>
     <a className="skip" href="#main">{t('nav.skipToContent')}</a>
     <Header menu={menu.data} />
@@ -31,13 +49,44 @@ export function Shell({ groups, area }) {
             ))}
           </div>
         ))}
-        <div style={{ marginTop: 24 }}>
+
+        {/* Bouton maintenance — super-admin uniquement */}
+        {user?.is_root && (
+          <div style={{ marginTop: 24, padding: '0 0 8px' }}>
+            <h5 style={{ color: 'var(--ujam-erreur, #CC0000)', marginBottom: 8 }}>Zone critique</h5>
+            <button
+              onClick={toggleMaintenance}
+              disabled={maintBusy}
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                borderRadius: 8,
+                border: `2px solid ${isMaintenance ? '#CC0000' : 'var(--border)'}`,
+                background: isMaintenance ? '#CC0000' : 'transparent',
+                color: isMaintenance ? '#fff' : 'var(--ujam-erreur, #CC0000)',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              {maintBusy ? '...' : isMaintenance ? 'Desactiver la maintenance' : 'Activer la maintenance'}
+            </button>
+            {isMaintenance && (
+              <p style={{ fontSize: 11, color: '#CC0000', margin: '4px 0 0', fontWeight: 600 }}>
+                Site bloque — utilisateurs bloques
+              </p>
+            )}
+          </div>
+        )}
+
+        <div style={{ marginTop: 16 }}>
           <Btn block kind="secondary" small onClick={logout}>{t('auth.logout')}</Btn>
         </div>
       </aside>
       {open && <div className="modal-bg" style={{ zIndex: 125 }} onClick={() => setOpen(false)} />}
       <main id="main" className="main" tabIndex={-1}>
-        <button className="btn secondary small side-toggle" onClick={() => setOpen(true)}>☰ Menu</button>
+        <button className="btn secondary small side-toggle" onClick={() => setOpen(true)}>Menu</button>
         <Outlet />
       </main>
     </div>

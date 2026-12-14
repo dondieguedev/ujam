@@ -251,4 +251,15 @@ export function coreRoutes(ctx, r) {
     const rows = await ctx.db.query(`select l.id, l.at, l.actor_label, l.action, l.resource_type, l.resource_id, l.country_id, l.meta, l.reason from audit_log l where ${where.join(' and ')} order by l.id desc limit ${p(Math.min(q.limit, 200))} offset ${p(q.offset)}`, params);
     res.json(rows);
   }));
+
+  /* ============ Super-admin : basculer le mode maintenance ============ */
+  r.post('/admin/maintenance', wrap(async (req, res) => {
+    const a = need(req);
+    if (!a.is_root) throw forbidden('Réservé au super-administrateur');
+    const b = parse(z.object({ enabled: z.boolean() }), req.body);
+    const current = await ctx.settings.get('features');
+    await ctx.settings.set('features', { ...current, maintenance: b.enabled }, a, b.enabled ? 'Activation maintenance' : 'Désactivation maintenance');
+    await ctx.audit({ actor: a, action: b.enabled ? 'system.maintenance_on' : 'system.maintenance_off', resourceType: 'system', meta: {} });
+    res.json({ ok: true, maintenance: b.enabled });
+  }));
 }
