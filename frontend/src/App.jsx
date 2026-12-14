@@ -34,11 +34,11 @@ function Admin() {
 
 export default function App() {
   usePageTitle();
-  const { user, maintenance, loading } = useAuth();
+  const { user, maintenance } = useAuth();
 
   // Maintenance : bloquer TOUT le site sauf le super-admin
-  // On attend la fin du chargement auth pour éviter le flash
-  if (!loading && maintenance && !user?.is_root) {
+  // Pendant le chargement on affiche aussi la maintenance si elle était active
+  if (maintenance && !user?.is_root) {
     return <Maintenance />;
   }
 
