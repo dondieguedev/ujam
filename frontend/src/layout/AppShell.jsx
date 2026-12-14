@@ -29,7 +29,7 @@ export function Shell({ groups, area }) {
     setMaintBusy(true);
     try {
       await api.post('/admin/maintenance', { enabled: !isMaintenance });
-      toast(isMaintenance ? 'Maintenance désactivée — site accessible' : 'Maintenance activée — site bloqué');
+      toast(isMaintenance ? 'Maintenance désactivée - site accessible' : 'Maintenance activée - site bloqué');
       site.reload();
     } catch (e) { toast(e.message, 'err'); }
     setMaintBusy(false);
@@ -50,7 +50,7 @@ export function Shell({ groups, area }) {
           </div>
         ))}
 
-        {/* Bouton maintenance — super-admin uniquement */}
+        {/* Bouton maintenance - super-admin uniquement */}
         {user?.is_root && (
           <div style={{ marginTop: 24, padding: '0 0 8px' }}>
             <h5 style={{ color: 'var(--ujam-erreur, #CC0000)', marginBottom: 8 }}>Zone critique</h5>
@@ -74,7 +74,7 @@ export function Shell({ groups, area }) {
             </button>
             {isMaintenance && (
               <p style={{ fontSize: 11, color: '#CC0000', margin: '4px 0 0', fontWeight: 600 }}>
-                Site bloque — utilisateurs bloques
+                Site bloque - utilisateurs bloques
               </p>
             )}
           </div>

@@ -269,7 +269,7 @@ export function membershipRoutes(ctx, r) {
     res.json({ ok: true });
   }));
 
-  /* Suppression définitive d'un paiement — super-administrateur uniquement */
+  /* Suppression définitive d'un paiement - super-administrateur uniquement */
   r.delete('/admin/payments/:id', wrap(async (req, res) => {
     const u = need(req);
     if (!u.is_root) throw forbidden('Réservé au super-administrateur');
