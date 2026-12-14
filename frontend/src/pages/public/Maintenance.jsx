@@ -12,8 +12,8 @@ export default function Maintenance() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          background: var(--ujam-nuit, #07161B);
-          color: #fff;
+          background: var(--bg);
+          color: var(--text);
           padding: 24px 16px;
           text-align: center;
           font-family: var(--font-body, sans-serif);
@@ -30,23 +30,24 @@ export default function Maintenance() {
           margin: 0 0 12px;
           line-height: 1.2;
         }
-        .maint-sub {
-          font-size: clamp(14px, 3vw, 18px);
-          color: rgba(255,255,255,.7);
-          max-width: 500px;
-          line-height: 1.6;
-          margin: 0 0 36px;
-        }
         .maint-bar {
           width: 60px;
           height: 3px;
           background: var(--ujam-or, #C87A1C);
           border-radius: 2px;
-          margin: 0 auto 36px;
+          margin: 0 auto 32px;
+        }
+        .maint-sub {
+          font-size: clamp(14px, 3vw, 17px);
+          color: var(--text-soft, var(--text));
+          max-width: 480px;
+          line-height: 1.7;
+          margin: 0 0 36px;
+          opacity: .8;
         }
         .maint-contact {
           font-size: 14px;
-          color: rgba(255,255,255,.5);
+          opacity: .6;
         }
         .maint-contact a {
           color: var(--ujam-or, #C87A1C);
@@ -55,23 +56,24 @@ export default function Maintenance() {
         .maint-footer {
           position: fixed;
           bottom: 0; left: 0; right: 0;
-          padding: 12px;
+          padding: 10px;
           text-align: center;
           font-size: 12px;
-          color: rgba(255,255,255,.25);
-          background: rgba(0,0,0,.3);
+          opacity: .35;
+          border-top: 1px solid var(--border, rgba(0,0,0,.1));
+          background: var(--bg);
         }
-        @keyframes pulse {
-          0%, 100% { opacity: .4; }
-          50% { opacity: 1; }
+        @keyframes maint-pulse {
+          0%, 100% { opacity: .3; transform: scale(.9); }
+          50% { opacity: 1; transform: scale(1); }
         }
         .maint-dot {
           display: inline-block;
-          width: 8px; height: 8px;
+          width: 9px; height: 9px;
           border-radius: 50%;
           background: var(--ujam-or, #C87A1C);
-          margin: 0 4px;
-          animation: pulse 1.4s ease-in-out infinite;
+          margin: 0 5px;
+          animation: maint-pulse 1.4s ease-in-out infinite;
         }
         .maint-dot:nth-child(2) { animation-delay: .2s; }
         .maint-dot:nth-child(3) { animation-delay: .4s; }
@@ -96,7 +98,7 @@ export default function Maintenance() {
         </div>
 
         <p className="maint-contact">
-          Pour toute urgence, contactez-nous :<br />
+          Pour toute urgence :<br />
           <a href="mailto:ujam54@gmail.com">ujam54@gmail.com</a>
         </p>
 
