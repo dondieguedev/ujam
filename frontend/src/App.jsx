@@ -6,8 +6,6 @@ import PublicLayout from './layout/PublicLayout.jsx';
 import { Shell, memberGroups, adminGroups } from './layout/AppShell.jsx';
 import { useAuth } from './auth.jsx';
 import { Spinner } from './ui.jsx';
-import { api } from './api.js';
-import { useAsync } from './ui.jsx';
 import Maintenance from './pages/public/Maintenance.jsx';
 
 const L = (f) => lazy(f);
@@ -36,12 +34,10 @@ function Admin() {
 
 export default function App() {
   usePageTitle();
-  const { user } = useAuth();
-  const site = useAsync(() => api.get('/public/site'), []);
-  const maintenance = site.data?.features?.maintenance === true;
+  const { user, maintenance } = useAuth();
 
   // Si maintenance active : seul le super-admin voit l'app normalement
-  if (!site.loading && maintenance && !user?.is_root) {
+  if (maintenance && !user?.is_root) {
     return <Maintenance />;
   }
 

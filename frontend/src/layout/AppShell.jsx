@@ -81,7 +81,15 @@ export function Shell({ groups, area }) {
         )}
 
         <div style={{ marginTop: 16 }}>
-          <Btn block kind="secondary" small onClick={logout}>{t('auth.logout')}</Btn>
+          <Btn block kind="secondary" small onClick={logout} disabled={isMaintenance && user?.is_root}
+            title={isMaintenance && user?.is_root ? 'Désactivez la maintenance avant de vous déconnecter' : undefined}>
+            {t('auth.logout')}
+          </Btn>
+          {isMaintenance && user?.is_root && (
+            <p style={{ fontSize: 11, color: 'rgba(255,255,255,.5)', margin: '4px 0 0', textAlign: 'center' }}>
+              Désactivez la maintenance d'abord
+            </p>
+          )}
         </div>
       </aside>
       {open && <div className="modal-bg" style={{ zIndex: 125 }} onClick={() => setOpen(false)} />}
