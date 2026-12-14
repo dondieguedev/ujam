@@ -130,12 +130,10 @@ export function createApp(ctx, extraRoutes = []) {
   });
 
   const router = express.Router();
-  authRoutes(ctx, router);
-  coreRoutes(ctx, router);
-  for (const r of extraRoutes) r(ctx, router);
 
   // ── Middleware maintenance ──────────────────────────────────────────────
   // Bloque TOUT si maintenance=true, sauf le super-admin
+  // Doit être AVANT les routes pour intercepter toutes les requêtes
   router.use(async (req, res, next) => {
     try {
       const features = await ctx.settings.get('features');
@@ -144,6 +142,10 @@ export function createApp(ctx, extraRoutes = []) {
       return res.status(503).json({ error: { code: 'MAINTENANCE', message: 'Site en maintenance' } });
     } catch { next(); }
   });
+
+  authRoutes(ctx, router);
+  coreRoutes(ctx, router);
+  for (const r of extraRoutes) r(ctx, router);
 
   app.use('/api', router);
   app.use('/api', (req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route introuvable' } }));
