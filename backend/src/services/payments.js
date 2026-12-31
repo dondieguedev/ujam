@@ -61,30 +61,46 @@ export function createPayments(ctx) {
 
     /** Confirmation idempotente : un seul appel produit les effets (reçu, activation, notifications). */
     async complete(paymentId, { via, providerRef } = {}) {
-      const done = await ctx.db.tx(async (q) => {
-        const p = await q.one('select * from payments where id=$1 for update', [paymentId]);
-        if (!p) throw notFound('Paiement introuvable');
-        if (p.status === 'paid') return null;
-        if (!['pending', 'proof_submitted', 'failed', 'expired'].includes(p.status)) throw conflict('Statut de paiement incompatible');
-        const year = new Date().getUTCFullYear();
-        const seq = (await q.one(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1 returning last`, [`receipt:${year}`])).last;
-        const receipt = `REC-${year}-${String(seq).padStart(6, '0')}`;
-        const row = await q.one(`update payments set status='paid', paid_at=now(), receipt_number=$2, provider_ref=coalesce($3, provider_ref), link_token_hash=null, link_code_hash=null where id=$1 returning *`, [paymentId, receipt, providerRef ?? null]);
-        await q.query('insert into payment_events(payment_id,type,payload) values ($1,$2,$3)', [paymentId, 'paid', JSON.stringify({ via })]);
-        let user = null;
-        if (row.purpose === 'adhesion' && row.user_id) user = await ctx.members.activate(q, row.user_id, 'payment');
-        await ctx.audit({ system: true, action: 'payment.paid', resourceType: 'payment', resourceId: paymentId, countryId: row.country_id, meta: { receipt, amount: row.amount, currency: row.currency, via } }, q);
-        return { row, activated: !!user };
-      });
-      if (!done) return { already: true, payment: await api.get(paymentId) };
-      const { row } = done;
+      // Lire le paiement (sans FOR UPDATE qui cause des problèmes MySQL)
+      const p = await ctx.db.one('select * from payments where id=$1', [paymentId]);
+      if (!p) throw notFound('Paiement introuvable');
+      if (p.status === 'paid') return { already: true, payment: p };
+      if (!['pending', 'proof_submitted', 'failed', 'expired'].includes(p.status)) throw conflict('Statut de paiement incompatible');
+
+      // Générer le numéro de reçu (INSERT + SELECT séparé pour MySQL)
+      const year = new Date().getUTCFullYear();
+      const counterKey = `receipt:${year}`;
+      await ctx.db.query(
+        `insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`,
+        [counterKey]
+      );
+      const seqRow = await ctx.db.one('select last from counters where name=$1', [counterKey]);
+      const receipt = `REC-${year}-${String(seqRow.last).padStart(6, '0')}`;
+
+      // Marquer comme payé
+      const row = await ctx.db.one(
+        `update payments set status='paid', paid_at=now(), receipt_number=$2, provider_ref=coalesce($3, provider_ref), link_token_hash=null, link_code_hash=null where id=$1 returning *`,
+        [paymentId, receipt, providerRef ?? null]
+      );
+      await ctx.db.query('insert into payment_events(payment_id,type,payload) values ($1,$2,$3)', [paymentId, 'paid', JSON.stringify({ via })]);
+
+      // Activer le membre si adhésion
+      let activated = false;
+      if (row.purpose === 'adhesion' && row.user_id) {
+        const u2 = await ctx.db.one(
+          `update users set status='active', activated_at=coalesce(activated_at,now()) where id=$1 and status in ('prospect','pending_confirmation') returning *`,
+          [row.user_id]
+        );
+        activated = !!u2;
+      }
+      await ctx.audit({ system: true, action: 'payment.paid', resourceType: 'payment', resourceId: paymentId, countryId: row.country_id, meta: { receipt, amount: row.amount, currency: row.currency, via } });
+
       const u = row.user_id ? await ctx.db.one('select * from users where id=$1', [row.user_id]) : null;
-      await ctx.notify({ userId: row.user_id ?? undefined, email: row.user_id ? undefined : row.payer_email, phone: row.user_id ? undefined : row.payer_phone, template: 'payment_paid', data: { amount: Number(row.amount).toLocaleString('fr-FR'), currency: row.currency, receipt: row.receipt_number, member_number: u?.member_number, url: ctx.cfg.appUrl + '/espace' }, dedupeKey: `paid:${row.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
-      if (done.activated && u) await ctx.notify({ userId: u.id, template: 'welcome', data: { member_number: u.member_number }, dedupeKey: `welcome:${u.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
+      await ctx.notify({ userId: row.user_id ?? undefined, email: row.user_id ? undefined : row.payer_email, phone: row.user_id ? undefined : row.payer_phone, template: 'payment_paid', data: { amount: Number(row.amount).toLocaleString('fr-FR'), currency: row.currency, receipt, member_number: u?.member_number, url: ctx.cfg.appUrl + '/espace' }, dedupeKey: `paid:${row.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
+      if (activated && u) await ctx.notify({ userId: u.id, template: 'welcome', data: { member_number: u.member_number }, dedupeKey: `welcome:${u.id}`, channels: ['email', 'whatsapp', 'inapp'], immediate: true });
       for (const h of hooks) { try { await h(row); } catch (e) { console.error('Hook paiement en échec', e); } }
-      // Notifications d'activation aux responsables
-      if (done.activated && u) await notifyLeadership(row, u).catch((e) => console.error('[notifyLeadership]', e));
-      return { payment: await api.get(paymentId), activated: done.activated };
+      if (activated && u) await notifyLeadership(row, u).catch((e) => console.error('[notifyLeadership]', e));
+      return { payment: await api.get(paymentId), activated };
     },
     async fail(paymentId, reason) {
       const p = await ctx.db.one(`update payments set status='failed' where id=$1 and status in ('pending','proof_submitted') returning *`, [paymentId]);
