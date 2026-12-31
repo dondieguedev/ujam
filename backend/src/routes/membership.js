@@ -275,9 +275,34 @@ export function membershipRoutes(ctx, r) {
     if (!u.is_root) throw forbidden('Réservé au super-administrateur');
     const p = await ctx.payments.get(req.params.id);
     if (p.status === 'paid') return res.json({ ok: true, already: true });
-    await ctx.payments.complete(p.id, { via: 'force_admin' });
-    await ctx.audit({ actor: u, action: 'payment.force_validate', resourceType: 'payment', resourceId: p.id, countryId: p.country_id, meta: { amount: p.amount, payer: p.payer_name } });
-    res.json({ ok: true });
+    // Marquer directement sans SELECT FOR UPDATE (évite les deadlocks MySQL)
+    const year = new Date().getUTCFullYear();
+    const seq = (await ctx.db.one(
+      `insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1 returning last`,
+      [`receipt:${year}`]
+    )).last;
+    const receipt = `REC-${year}-${String(seq).padStart(6, '0')}`;
+    await ctx.db.query(
+      `update payments set status='paid', paid_at=now(), receipt_number=$2 where id=$1`,
+      [p.id, receipt]
+    );
+    await ctx.db.query(
+      `insert into payment_events(payment_id,type,payload) values ($1,'paid',$2)`,
+      [p.id, JSON.stringify({ via: 'force_admin' })]
+    );
+    // Activer le membre si c'est une adhésion
+    if (p.purpose === 'adhesion' && p.user_id) {
+      await ctx.db.query(
+        `update users set status='active', activated_at=coalesce(activated_at,now()) where id=$1 and status in ('prospect','pending_confirmation')`,
+        [p.user_id]
+      );
+      const member = await ctx.db.one('select * from users where id=$1', [p.user_id]);
+      if (member) {
+        await ctx.notify({ userId: member.id, template: 'welcome', data: { name: member.first_name, member_number: member.member_number }, channels: ['email', 'whatsapp', 'inapp'] }).catch(() => {});
+      }
+    }
+    await ctx.audit({ actor: u, action: 'payment.force_validate', resourceType: 'payment', resourceId: p.id, countryId: p.country_id, meta: { amount: p.amount, payer: p.payer_name, receipt } });
+    res.json({ ok: true, receipt });
   }));
 
   /* Suppression définitive d'un paiement - super-administrateur uniquement */
