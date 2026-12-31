@@ -277,10 +277,12 @@ export function membershipRoutes(ctx, r) {
     if (p.status === 'paid') return res.json({ ok: true, already: true });
     // Marquer directement sans SELECT FOR UPDATE (évite les deadlocks MySQL)
     const year = new Date().getUTCFullYear();
-    const seq = (await ctx.db.one(
-      `insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1 returning last`,
+    await ctx.db.query(
+      `insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`,
       [`receipt:${year}`]
-    )).last;
+    );
+    const seqRow = await ctx.db.one('select last from counters where name=$1', [`receipt:${year}`]);
+    const seq = seqRow.last;
     const receipt = `REC-${year}-${String(seq).padStart(6, '0')}`;
     await ctx.db.query(
       `update payments set status='paid', paid_at=now(), receipt_number=$2 where id=$1`,
