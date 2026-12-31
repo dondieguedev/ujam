@@ -172,14 +172,18 @@ function InvitationForm({ inv, token, refresh }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const go = (step) => { setErr(''); setInfo(''); setF((p) => ({ ...p, step })); window.scrollTo(0, 0); };
 
+  const siteInfo = useAsync(() => api.get('/public/site'), []);
+  const emailEnabled = siteInfo.data?.channels?.email !== false;
+  const waEnabled    = siteInfo.data?.channels?.whatsapp !== false;
+
   // Si territoire pré-rempli, passer directement à Identité
   const hasTerritory = !!inv.territory_id;
 
   const valid = [
     () => f.firstName.trim() && f.lastName.trim() ? '' : 'Indiquez votre nom et vos prénoms.',
     () => !f.sex ? 'Indiquez votre sexe.' : !f.birthDate ? 'Indiquez votre date de naissance.' : '',
-    () => /^\S+@\S+\.\S+$/.test(f.email) ? '' : 'Indiquez une adresse e-mail valide.',
-    () => f.phone.replace(/\D/g, '').length >= 8 ? '' : 'Indiquez votre numéro WhatsApp.',
+    () => emailEnabled && !/^\S+@\S+\.\S+$/.test(f.email) ? 'Indiquez une adresse e-mail valide.' : '',
+    () => waEnabled && f.phone.replace(/\D/g, '').length < 8 ? 'Indiquez votre numéro WhatsApp.' : '',
     () => f.consent && f.statutes ? '' : 'Acceptez les statuts et la politique de données.',
   ];
 
@@ -216,6 +220,12 @@ function InvitationForm({ inv, token, refresh }) {
     try {
       await api.post('/auth/verify-contact/confirm', { identifier: f.email, code: codeEmail });
       setEmailVerified(true);
+      // Si WhatsApp désactivé, passer directement à l'étape suivante
+      if (!waEnabled) {
+        if (!inv.require_payment) { await api.post(`/public/invitation/${token}/activate`); await refresh(); }
+        else await refresh();
+        go(f.step + 1);
+      }
     } catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -323,9 +333,11 @@ function InvitationForm({ inv, token, refresh }) {
         {f.step === 3 && (
           <div className="card">
             <h2 style={{ fontSize: 28 }}>Vérification de vos contacts</h2>
-            <p className="soft">Deux codes distincts ont été envoyés. Saisissez-les l'un après l'autre.</p>
+            {emailEnabled && waEnabled && <p className="soft">Deux codes distincts ont été envoyés. Saisissez-les l'un après l'autre.</p>}
+            {emailEnabled && !waEnabled && <p className="soft">Un code de vérification a été envoyé par e-mail.</p>}
+            {!emailEnabled && waEnabled && <p className="soft">Un code de vérification a été envoyé par WhatsApp.</p>}
 
-            <div className="card mt" style={{ border: emailVerified ? '2px solid var(--link)' : '2px solid var(--ujam-ligne)' }}>
+            {emailEnabled && <div className="card mt" style={{ border: emailVerified ? '2px solid var(--link)' : '2px solid var(--ujam-ligne)' }}>
               <h3 style={{ fontSize: 18 }}>1. Code reçu par e-mail</h3>
               <p>Envoyé à <b>{f.email}</b>{done?.member_number ? <> - N° UJAM : <b>{done.member_number}</b></> : ''}.</p>
               {emailVerified
@@ -334,19 +346,19 @@ function InvitationForm({ inv, token, refresh }) {
                     <Input label="Code e-mail" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={codeEmail} onChange={(e) => setCodeEmail(e.target.value)} />
                     <div className="row"><Btn busy={busy} disabled={codeEmail.length < 4} onClick={verifyEmail}>Vérifier</Btn><Btn kind="secondary" onClick={resendEmail}>Renvoyer</Btn></div>
                   </>}
-            </div>
+            </div>}
 
-            <div className="card mt" style={{ border: '2px solid var(--ujam-ligne)', opacity: emailVerified ? 1 : 0.4, pointerEvents: emailVerified ? 'auto' : 'none' }}>
-              <h3 style={{ fontSize: 18 }}>2. Code reçu par WhatsApp</h3>
+            {waEnabled && <div className="card mt" style={{ border: '2px solid var(--ujam-ligne)', opacity: (!emailEnabled || emailVerified) ? 1 : 0.4, pointerEvents: (!emailEnabled || emailVerified) ? 'auto' : 'none' }}>
+              <h3 style={{ fontSize: 18 }}>{emailEnabled ? '2.' : '1.'} Code reçu par WhatsApp</h3>
               <p>Envoyé au <b>{f.phone}</b>.</p>
-              <Input label="Code WhatsApp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={codePhone} onChange={(e) => setCodePhone(e.target.value)} disabled={!emailVerified} />
+              <Input label="Code WhatsApp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={codePhone} onChange={(e) => setCodePhone(e.target.value)} disabled={emailEnabled && !emailVerified} />
               <div className="row">
-                <Btn busy={busy} disabled={!emailVerified || codePhone.length < 4} onClick={verifyPhone}>
+                <Btn busy={busy} disabled={(emailEnabled && !emailVerified) || codePhone.length < 4} onClick={verifyPhone}>
                   {inv.require_payment ? 'Vérifier & continuer' : 'Vérifier & activer mon compte'}
                 </Btn>
-                <Btn kind="secondary" disabled={!emailVerified} onClick={resendPhone}>Renvoyer</Btn>
+                <Btn kind="secondary" disabled={emailEnabled && !emailVerified} onClick={resendPhone}>Renvoyer</Btn>
               </div>
-            </div>
+            </div>}
           </div>
         )}
 
