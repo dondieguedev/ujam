@@ -262,4 +262,18 @@ export function coreRoutes(ctx, r) {
     await ctx.audit({ actor: a, action: b.enabled ? 'system.maintenance_on' : 'system.maintenance_off', resourceType: 'system', meta: {} });
     res.json({ ok: true, maintenance: b.enabled });
   }));
+
+  /* ============ Super-admin : activer/désactiver les canaux de notification ============ */
+  r.post('/admin/channels', wrap(async (req, res) => {
+    const a = need(req);
+    if (!a.is_root) throw forbidden('Réservé au super-administrateur');
+    const b = parse(z.object({ email: z.boolean().optional(), whatsapp: z.boolean().optional() }), req.body);
+    const current = await ctx.settings.get('notifications');
+    const updated = { ...current };
+    if (b.email !== undefined)    updated.email_enabled    = b.email;
+    if (b.whatsapp !== undefined) updated.whatsapp_enabled = b.whatsapp;
+    await ctx.settings.set('notifications', updated, a, `Canaux: email=${updated.email_enabled}, whatsapp=${updated.whatsapp_enabled}`);
+    await ctx.audit({ actor: a, action: 'system.channels_update', resourceType: 'system', meta: { email: updated.email_enabled, whatsapp: updated.whatsapp_enabled } });
+    res.json({ ok: true, email: updated.email_enabled, whatsapp: updated.whatsapp_enabled });
+  }));
 }

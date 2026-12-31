@@ -209,7 +209,13 @@ export function createNotifier(ctx) {
     const lang = u?.lang ?? 'fr';
     const to = { email: email ?? u?.email, whatsapp: phone ?? u?.phone, inapp: u?.id };
     const tpl = await render(ctx, template, { name: u ? `${u.first_name ?? ''}`.trim() : undefined, ...data }, lang);
-    const chs = channels ?? ['whatsapp', 'email', 'inapp'];
+
+    // Filtrer les canaux selon les settings de notification
+    const cfg = await ctx.settings.get('notifications');
+    let chs = channels ?? ['whatsapp', 'email', 'inapp'];
+    if (!cfg.email_enabled)    chs = chs.filter((c) => c !== 'email');
+    if (!cfg.whatsapp_enabled) chs = chs.filter((c) => c !== 'whatsapp');
+
     const ids = [];
     for (const ch of chs) {
       if (!to[ch]) continue;

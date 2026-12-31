@@ -16,6 +16,8 @@ export function Shell({ groups, area }) {
   const menu = useAsync(() => api.get('/public/menu'), []);
   const site = useAsync(() => api.get('/public/site'), []);
   const isMaintenance = site.data?.features?.maintenance === true;
+  const emailEnabled = site.data?.channels?.email !== false;
+  const waEnabled = site.data?.channels?.whatsapp !== false;
 
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
   if (loading) return <Spinner />;
@@ -50,33 +52,23 @@ export function Shell({ groups, area }) {
           </div>
         ))}
 
-        {/* Bouton maintenance - super-admin uniquement */}
+        {/* Zone critique - super-admin uniquement */}
         {user?.is_root && (
           <div style={{ marginTop: 24, padding: '0 0 8px' }}>
             <h5 style={{ color: 'var(--ujam-erreur, #CC0000)', marginBottom: 8 }}>Zone critique</h5>
-            <button
-              onClick={toggleMaintenance}
-              disabled={maintBusy}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: `2px solid ${isMaintenance ? '#CC0000' : 'var(--border)'}`,
-                background: isMaintenance ? '#CC0000' : 'transparent',
-                color: isMaintenance ? '#fff' : 'var(--ujam-erreur, #CC0000)',
-                fontWeight: 700,
-                fontSize: 13,
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-            >
+            <button onClick={toggleMaintenance} disabled={maintBusy} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: `2px solid ${isMaintenance ? '#CC0000' : 'var(--border)'}`, background: isMaintenance ? '#CC0000' : 'transparent', color: isMaintenance ? '#fff' : 'var(--ujam-erreur, #CC0000)', fontWeight: 700, fontSize: 13, cursor: 'pointer', textAlign: 'left' }}>
               {maintBusy ? '...' : isMaintenance ? 'Desactiver la maintenance' : 'Activer la maintenance'}
             </button>
-            {isMaintenance && (
-              <p style={{ fontSize: 11, color: '#CC0000', margin: '4px 0 0', fontWeight: 600 }}>
-                Site bloque - utilisateurs bloques
-              </p>
-            )}
+            {isMaintenance && <p style={{ fontSize: 11, color: '#CC0000', margin: '4px 0 8px', fontWeight: 600 }}>Site bloque - utilisateurs bloques</p>}
+            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 600, opacity: .6 }}>Canaux d'envoi</label>
+              {[['email', 'E-mail', emailEnabled], ['whatsapp', 'WhatsApp', waEnabled]].map(([key, label, active]) => (
+                <button key={key} disabled={maintBusy} onClick={async () => { setMaintBusy(true); try { await api.post('/admin/channels', { [key]: !active }); toast(`${label} ${!active ? 'active' : 'desactive'}`); site.reload(); } catch (e) { toast(e.message, 'err'); } setMaintBusy(false); }} style={{ width: '100%', padding: '8px 12px', borderRadius: 8, border: `1.5px solid ${active ? 'var(--link)' : 'var(--border)'}`, background: active ? 'transparent' : 'rgba(204,0,0,.07)', color: active ? 'var(--text)' : '#CC0000', fontWeight: 600, fontSize: 12, cursor: 'pointer', textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>{label}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: active ? 'var(--link)' : '#CC0000' }}>{active ? 'ON' : 'OFF'}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

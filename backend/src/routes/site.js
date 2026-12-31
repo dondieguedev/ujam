@@ -13,8 +13,8 @@ export function siteRoutes(ctx, r) {
 
   /* ============ Public ============ */
   r.get('/public/site', wrap(async (req, res) => {
-    const [site, features] = await Promise.all([ctx.settings.get('site'), ctx.settings.get('features')]);
-    const out = { site, features, categories: CATEGORIES };
+    const [site, features, notif] = await Promise.all([ctx.settings.get('site'), ctx.settings.get('features'), ctx.settings.get('notifications')]);
+    const out = { site, features, categories: CATEGORIES, channels: { email: notif.email_enabled, whatsapp: notif.whatsapp_enabled } };
     if (features.public_stats) {
       const [m, c, b] = await Promise.all([ctx.db.one(`select count(*)::int n from users where status='active' and not is_root`), ctx.db.one('select count(*)::int n from countries where active'), ctx.db.one(`select count(*)::int n from bureaus where status<>'archived'`)]);
       out.stats = { members: m.n, countries: c.n, bureaus: b.n };

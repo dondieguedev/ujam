@@ -30,7 +30,17 @@ export function createAuth(ctx) {
 
     async requestOtp({ identifier, purpose = 'login', userId = null, ref = null, ip }) {
       const cfg = await ctx.settings.get('auth');
+      const notifCfg = await ctx.settings.get('notifications');
       const t = resolveTarget(identifier);
+
+      // Vérifier si le canal est activé
+      if (t.kind === 'email' && !notifCfg.email_enabled) {
+        throw bad('L\'envoi par e-mail est désactivé. Utilisez votre numéro de téléphone ou Google.', 'CHANNEL_DISABLED');
+      }
+      if (t.kind === 'phone' && !notifCfg.whatsapp_enabled) {
+        throw bad('L\'envoi par WhatsApp est désactivé. Utilisez votre adresse e-mail ou Google.', 'CHANNEL_DISABLED');
+      }
+
       await rl(`otp:ip:${ip ?? 'x'}`, 30, 3600);
       await rl(`otp:t:${t.value}`, cfg.otp_hourly_limit, 3600);
       let user = null;
@@ -40,7 +50,6 @@ export function createAuth(ctx) {
       } else if (userId) user = await ctx.db.one('select * from users where id=$1', [userId]);
       const last = await ctx.db.one(`select created_at from otp_codes where target=$1 and purpose=$2 order by created_at desc limit 1`, [t.value, purpose]);
       if (last && cfg.otp_resend_seconds) {
-        // Comparaison via la base pour éviter les décalages de timezone MySQL
         const tooSoon = await ctx.db.one(
           `select 1 x from otp_codes where target=$1 and purpose=$2 and created_at > DATE_SUB(NOW(), INTERVAL ${Number(cfg.otp_resend_seconds)} SECOND) order by created_at desc limit 1`,
           [t.value, purpose]
