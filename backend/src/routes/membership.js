@@ -269,6 +269,17 @@ export function membershipRoutes(ctx, r) {
     res.json({ ok: true });
   }));
 
+  /* Validation manuelle d'un paiement - super-administrateur uniquement */
+  r.post('/admin/payments/:id/proofs/force', wrap(async (req, res) => {
+    const u = need(req);
+    if (!u.is_root) throw forbidden('Réservé au super-administrateur');
+    const p = await ctx.payments.get(req.params.id);
+    if (p.status === 'paid') return res.json({ ok: true, already: true });
+    await ctx.payments.complete(p.id, { via: 'force_admin' });
+    await ctx.audit({ actor: u, action: 'payment.force_validate', resourceType: 'payment', resourceId: p.id, countryId: p.country_id, meta: { amount: p.amount, payer: p.payer_name } });
+    res.json({ ok: true });
+  }));
+
   /* Suppression définitive d'un paiement - super-administrateur uniquement */
   r.delete('/admin/payments/:id', wrap(async (req, res) => {
     const u = need(req);

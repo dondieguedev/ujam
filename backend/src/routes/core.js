@@ -104,6 +104,21 @@ export function coreRoutes(ctx, r) {
     await ctx.members.erase(a, t.id, b.reason, ip(req));
     res.json({ ok: true });
   }));
+
+  /* Super-admin : activer directement un compte prospect */
+  r.post('/admin/users/:id/activate', wrap(async (req, res) => {
+    const a = need(req);
+    if (!a.is_root) throw forbidden('Réservé au super-administrateur');
+    const t = await ctx.members.byId(req.params.id);
+    if (t.status === 'active') return res.json({ ok: true, already: true });
+    if (t.status === 'deleted') throw bad('Compte supprimé définitivement');
+    await ctx.db.tx(async (q) => {
+      await ctx.members.activate(q, t.id, 'force_admin');
+      await ctx.audit({ actor: a, action: 'account.force_activate', resourceType: 'user', resourceId: t.id, countryId: t.country_id, meta: { member_number: t.member_number } }, q);
+    });
+    await ctx.notify({ userId: t.id, template: 'welcome', data: { name: t.first_name, member_number: t.member_number }, channels: ['email', 'whatsapp', 'inapp'] }).catch(() => {});
+    res.json({ ok: true, member_number: t.member_number });
+  }));
   r.post('/admin/users/:id/territory', wrap(async (req, res) => {
     const a = need(req); const t = await ctx.members.byId(req.params.id);
     const b = parse(z.object({ territoryId: uuidS, reason: z.string().min(3) }), req.body);
