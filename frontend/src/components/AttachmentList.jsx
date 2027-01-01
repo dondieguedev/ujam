@@ -17,14 +17,17 @@ function fmtSize(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
 }
 
-/** Icône Agrandir (flèches vers l'extérieur) ou Réduire (vers l'intérieur) */
+/** Icône Ouvrir (œil) ou Réduire (coins vers l'intérieur) */
 function ToggleIcon({ isOpen }) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {isOpen ? (
-        <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+        <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />
       ) : (
-        <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+        <>
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+          <circle cx="12" cy="12" r="3" />
+        </>
       )}
     </svg>
   );
@@ -60,8 +63,8 @@ export default function AttachmentList({ attachments, downloadBase = '/api/publi
                 type="button"
                 className="attachment-card"
                 aria-expanded={isOpen}
-                aria-label={`${isOpen ? 'Réduire' : 'Agrandir'} ${att.label || att.original_name} (PDF${att.size ? ', ' + fmtSize(att.size) : ''})`}
-                title={isOpen ? 'Réduire' : 'Agrandir'}
+                aria-label={`${isOpen ? 'Réduire' : 'Ouvrir'} ${att.label || att.original_name} (PDF${att.size ? ', ' + fmtSize(att.size) : ''})`}
+                title={isOpen ? 'Réduire' : 'Ouvrir'}
                 onClick={() => setOpenId(isOpen ? null : att.id)}
                 style={{ width: '100%', textAlign: 'left', cursor: 'pointer', background: 'none', border: 'none', padding: 0 }}
               >
@@ -75,7 +78,7 @@ export default function AttachmentList({ attachments, downloadBase = '/api/publi
                 <div className="att-info">
                   <span className="att-label">{att.label || att.original_name}</span>
                   <span className="att-meta">
-                    PDF{att.size ? ` \u00b7 ${fmtSize(att.size)}` : ''} \u00b7 {isOpen ? 'Cliquer pour réduire' : 'Cliquer pour agrandir'}
+                    PDF{att.size ? ` \u00b7 ${fmtSize(att.size)}` : ''} · {isOpen ? 'Cliquer pour réduire' : 'Cliquer pour ouvrir'}
                   </span>
                 </div>
                 <span className="att-dl" aria-hidden="true">
