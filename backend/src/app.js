@@ -132,10 +132,11 @@ export function createApp(ctx, extraRoutes = []) {
   const router = express.Router();
 
   // ── Middleware maintenance ──────────────────────────────────────────────
-  // Bloque TOUT si maintenance=true, sauf le super-admin
-  // Doit être AVANT les routes pour intercepter toutes les requêtes
+  // Bloque TOUT si maintenance=true, sauf le super-admin et les webhooks
   router.use(async (req, res, next) => {
     try {
+      // Les webhooks passent toujours (paiements entrants)
+      if (req.path.startsWith('/webhooks/') || req.path.startsWith('/convessa/')) return next();
       const features = await ctx.settings.get('features');
       if (!features.maintenance) return next();
       if (req.user?.is_root) return next();

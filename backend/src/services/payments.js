@@ -129,10 +129,24 @@ export function createPayments(ctx) {
       if (!prov) throw notFound();
       let ev;
       try { ev = await prov.verifyWebhook(raw, headers); } catch (e) { if (e.code === 'PROVIDER_NOT_CONFIGURED') throw e; throw bad('Signature invalide', 'BAD_SIGNATURE'); }
-      const p = await ctx.db.one('select id from payments where provider=$1 and provider_ref=$2', [providerName, ev.providerRef]);
+
+      // Chercher d'abord par provider_ref, sinon par custom_metadata.payment_id
+      let p = await ctx.db.one('select id from payments where provider=$1 and provider_ref=$2', [providerName, ev.providerRef]);
+      if (!p && ev.metadata?.payment_id) {
+        p = await ctx.db.one('select id from payments where id=$1', [ev.metadata.payment_id]);
+        // Mettre à jour le provider_ref pour les prochains appels
+        if (p) await ctx.db.query('update payments set provider=$1, provider_ref=$2 where id=$3', [providerName, ev.providerRef, p.id]);
+      }
       if (!p) return { ignored: true };
+
       await api.event(p.id, 'webhook', { event: ev.event });
-      await api.refresh(p.id);
+
+      // Pour transaction.approved, compléter directement sans appel API FedaPay supplémentaire
+      if (ev.event === 'transaction.approved') {
+        await api.complete(p.id, { via: providerName, providerRef: ev.providerRef });
+      } else {
+        await api.refresh(p.id);
+      }
       return { ok: true };
     },
 

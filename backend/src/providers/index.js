@@ -40,7 +40,12 @@ export function createFedapay(cfg, sdk) {
       const { Webhook } = await load();
       const sig = headers['x-fedapay-signature'];
       const event = Webhook.constructEvent(raw.toString('utf8'), sig, cfg.fedapay.webhookSecret);
-      return { providerRef: String(event.entity?.id ?? ''), event: event.name };
+      const entity = event.entity ?? {};
+      return {
+        providerRef: String(entity.id ?? ''),
+        event: event.name,
+        metadata: entity.custom_metadata ?? {},
+      };
     },
   };
 }
