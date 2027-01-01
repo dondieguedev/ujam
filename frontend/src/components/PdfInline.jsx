@@ -16,7 +16,19 @@ const iconBtn = {
   width: 36, height: 36, borderRadius: '50%', cursor: 'pointer',
   background: 'transparent', border: '1px solid var(--ujam-ligne)',
   color: 'inherit', fontSize: 18, lineHeight: 1, flexShrink: 0,
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
 };
+
+/** 4 coins vers l'extérieur = plein écran ; vers l'intérieur = réduire */
+function FullscreenIcon({ active }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={active
+        ? 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3'
+        : 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3'} />
+    </svg>
+  );
+}
 
 export default function PdfInline({ att, url, downloadUrl, onClose }) {
   const [numPages, setNumPages] = useState(0);
@@ -84,8 +96,12 @@ export default function PdfInline({ att, url, downloadUrl, onClose }) {
         <span className="small" style={{ minWidth: 48, textAlign: 'center' }}>{Math.round(zoom * 100)} %</span>
         <button type="button" style={iconBtn} aria-label="Zoomer"
           onClick={() => setZoom((z) => Math.min(3, +(z + 0.25).toFixed(2)))}>+</button>
-        <button type="button" style={iconBtn} aria-label={full ? 'Quitter le plein écran' : 'Plein écran'}
-          onClick={() => setFull((f) => !f)}>{full ? 'Réduire' : 'Agrandir'}</button>
+        <button type="button" style={iconBtn}
+          aria-label={full ? 'Réduire' : 'Plein écran'}
+          title={full ? 'Réduire' : 'Plein écran'}
+          onClick={() => setFull((f) => !f)}>
+          <FullscreenIcon active={full} />
+        </button>
         <a
           href={downloadUrl}
           download={att.original_name}
@@ -93,7 +109,7 @@ export default function PdfInline({ att, url, downloadUrl, onClose }) {
         >
           Télécharger
         </a>
-        <button type="button" style={iconBtn} aria-label="Fermer" onClick={onClose}>✕</button>
+        <button type="button" style={iconBtn} aria-label="Fermer" title="Fermer" onClick={onClose}>✕</button>
       </div>
 
       {/* Pages (position: relative nécessaire pour calculer la page courante) */}
