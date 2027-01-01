@@ -495,7 +495,7 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
               {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setEnd(m)}>Fin de mandat</button>
               {m.decree_number
                 ? <>
-                    {' '}<a className="btn secondary small" href={fileUrl(`/uploads-public/${m.decree_file_id}.pdf`)} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: '0 12px' }}>Voir ({m.decree_number})</a>
+                    {' '}<a className="btn secondary small" href={fileUrl(`/uploads-public/${m.decree_file_id}.pdf`)} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: '0 12px' }}>Voir Décret</a>
                     {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Regénérer</button>
                   </>
                 : <>{' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Décret</button></>
