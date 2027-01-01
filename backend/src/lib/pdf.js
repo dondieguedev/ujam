@@ -2,6 +2,12 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import https from 'node:https';
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const UJAM_LOGO_PATH = path.join(__dirname, 'ujam-logo.png');
 
 const C = {
   nuit:  '#07161B',
@@ -42,15 +48,20 @@ async function fetchFlag(iso2) {
 }
 
 let _logoCache = null;
-let _logoCacheUrl = null;
 async function fetchLogo(frontendUrl) {
+  // D'abord essayer depuis le disque (plus fiable)
+  if (_logoCache) return _logoCache;
+  try {
+    if (fs.existsSync(UJAM_LOGO_PATH)) {
+      _logoCache = fs.readFileSync(UJAM_LOGO_PATH);
+      return _logoCache;
+    }
+  } catch { /* fallback HTTP */ }
+  // Fallback HTTP
   if (!frontendUrl) return null;
   const url = `${frontendUrl.replace(/\/$/, '')}/logo.png`;
-  // Invalide le cache si l'URL a changé
-  if (_logoCache && _logoCacheUrl === url) return _logoCache;
   try {
     _logoCache = await fetchBuffer(url);
-    _logoCacheUrl = url;
     return _logoCache;
   } catch { return null; }
 }
@@ -655,29 +666,21 @@ export async function decretPdf(opts) {
   doc.moveTo(lineX, nameY + 14).lineTo(lineX + Math.min(nameLen, nameW), nameY + 14)
      .strokeColor(C.nuit).lineWidth(1).stroke();
 
-  /* ── Pied de page ── */
-  const FOOT_Y = doc.page.height - 46;
-  doc.moveTo(M, FOOT_Y - 8).lineTo(W - M, FOOT_Y - 8).strokeColor(C.or).lineWidth(1).stroke();
+  /* ── Pied de page — sur la même page, jamais sur une page séparée ── */
+  const footAbsY = doc.page.height - 46;
+  // Si on est trop bas, placer juste après le contenu
+  const footY = doc.y + 20 < footAbsY ? footAbsY : doc.y + 20;
+
+  doc.moveTo(M, footY - 8).lineTo(W - M, footY - 8).strokeColor(C.or).lineWidth(1).stroke();
   const footInfo = [
     siteConfig.address || 'Carré N° ADJ/ALL/Z1/152, Maison AFFODEOU Rue Protestante',
     siteConfig.contact_phone || '',
     siteConfig.contact_email || '',
   ].filter(Boolean).join('  ·  ');
   doc.font('Helvetica').fontSize(8).fillColor(C.gris)
-     .text(footInfo, M, FOOT_Y, { width: TW, align: 'center' });
+     .text(footInfo, M, footY, { width: TW, align: 'center' });
 
-  // Supprimer les pages vides créées automatiquement
-  const range = doc.bufferedPageRange();
-  for (let i = range.start + range.count - 1; i >= range.start; i--) {
-    doc.switchToPage(i);
-    if (doc.y < 100 && i > range.start) {
-      // Page quasi-vide après la première → ne pas l'inclure
-      // On ne peut pas supprimer une page en PDFKit, mais on peut limiter l'output
-      break;
-    }
-  }
   doc.flushPages();
-
   return toBuffer(doc);
 }
 
