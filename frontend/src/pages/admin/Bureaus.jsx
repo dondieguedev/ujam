@@ -1,6 +1,6 @@
 import { useLang } from '../../i18n/useLang.js';
 import { useState, useRef, useEffect } from 'react';
-import { api, qs } from '../../api.js';
+import { api, qs, fileUrl } from '../../api.js';
 import { useAuth } from '../../auth.jsx';
 import { Alert, Async, Badge, Btn, Card, Check, Field, Input, Modal, Select, StatusBadge, Table, fmtDate, useAsync, useToast } from '../../ui.jsx';
 import { MemberPicker, ReasonModal } from '../../admin.jsx';
@@ -493,7 +493,13 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
               <b>{m.first_name} {m.last_name}</b><br />
               <span className="soft small">n°{m.term_number} · jusqu'au {fmtDate(m.end_date)}</span>
               {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setEnd(m)}>Fin de mandat</button>
-              {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Décret</button>
+              {m.decree_number
+                ? <>
+                    {' '}<a className="btn secondary small" href={fileUrl(`/uploads-public/${m.decree_file_id}.pdf`)} target="_blank" rel="noreferrer" style={{ minHeight: 40, padding: '0 12px' }}>Voir ({m.decree_number})</a>
+                    {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Regénérer</button>
+                  </>
+                : <>{' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Décret</button></>
+              }
             </div>)
           : <span className="soft">Vacant{p.seats > 1 ? ` (${p.seats} places)` : ''}</span>;
       }},

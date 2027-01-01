@@ -52,7 +52,7 @@ export function createBureaus(ctx) {
       const b = await x.one('select * from bureaus where id=$1', [id]);
       if (!b) throw notFound('Bureau introuvable');
       const positions = await x.query('select * from positions where bureau_id=$1 order by sort', [id]);
-      const mandates = await x.query(`select m.id, m.position_id, m.user_id, m.start_date, m.end_date, m.term_number, m.status, u.first_name, u.last_name, u.member_number, u.sex, u.photo_file_id, u.show_public, u.bio from mandates m join users u on u.id=m.user_id where m.bureau_id=$1 and m.status='active' order by m.start_date`, [id]);
+      const mandates = await x.query(`select m.id, m.position_id, m.user_id, m.start_date, m.end_date, m.term_number, m.status, m.decree_number, m.decree_file_id, u.first_name, u.last_name, u.member_number, u.sex, u.photo_file_id, u.show_public, u.bio from mandates m join users u on u.id=m.user_id where m.bureau_id=$1 and m.status='active' order by m.start_date`, [id]);
       const rule = await api.rule(b.level, b);
       const seatsTotal = positions.reduce((n, p) => n + p.seats, 0);
       const cap = rule.max_members ?? seatsTotal;
