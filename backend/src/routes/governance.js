@@ -193,21 +193,39 @@ export function governanceRoutes(ctx, r) {
     if (!m) throw notFound('Mandat introuvable');
     if (!(await ctx.bureaus.canManage(u, { id: m.bureau_id, level: m.bureau_level, country_id: m.country_id, territory_id: m.territory_id }))) throw forbidden();
 
+    // ── Supprimer l'ancien décret (fichier + article) si existant ──
+    if (m.decree_article_id) {
+      try {
+        // Archiver l'ancien article
+        await ctx.cms.setArticleStatus(u, m.decree_article_id, 'archived').catch(() => {});
+        // Supprimer les pièces jointes de l'ancien article
+        const oldAtts = await ctx.db.query('select file_id from article_attachments where article_id=$1', [m.decree_article_id]);
+        for (const att of oldAtts) { await ctx.files.remove(att.file_id).catch(() => {}); }
+        await ctx.db.query('delete from article_attachments where article_id=$1', [m.decree_article_id]);
+      } catch { /* ok */ }
+    }
+    if (m.decree_file_id) {
+      await ctx.files.remove(m.decree_file_id).catch(() => {});
+    }
+
     const nominee = await ctx.members.byId(m.user_id);
     const country = m.country_id ? await ctx.geo.countryById(m.country_id) : null;
     const site = await ctx.settings.get('site');
     const { decretPdf } = await import('../lib/pdf.js');
 
-    // Numéro de décret
-    const yr = new Date().getFullYear().toString().slice(-2);
-    const mo = String(new Date().getMonth() + 1).padStart(2, '0');
-    const counterKey = `decret:${m.bureau_level}:${country?.iso2 ?? 'XX'}`;
-    await ctx.db.query(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
-    const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
-    const num = String(ctr.last).padStart(3, '0');
-    const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[m.bureau_level] ?? 'SN';
-    const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
-    const decretNumber = `N°${num}/${isoCode}/${levelCode}/${mo}-${yr}`;
+    // Numéro de décret — réutiliser l'ancien numéro si régénération, sinon en créer un nouveau
+    let decretNumber = m.decree_number;
+    if (!decretNumber) {
+      const yr = new Date().getFullYear().toString().slice(-2);
+      const mo = String(new Date().getMonth() + 1).padStart(2, '0');
+      const counterKey = `decret:${m.bureau_level}:${country?.iso2 ?? 'XX'}`;
+      await ctx.db.query(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
+      const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
+      const num = String(ctr.last).padStart(3, '0');
+      const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[m.bureau_level] ?? 'SN';
+      const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
+      decretNumber = `N°${num}/${isoCode}/${levelCode}/${yr}`;
+    }
 
     // Signature + cachet du signataire
     const actorFull = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id from users where id=$1', [u.id]);
@@ -216,10 +234,16 @@ export function governanceRoutes(ctx, r) {
     if (actorFull?.signature_file_id && !signatureImage) { try { const sf = await ctx.files.read(actorFull.signature_file_id); signatureImage = sf.buffer; } catch { /* ok */ } }
     if (actorFull?.stamp_file_id) { try { const stf = await ctx.files.read(actorFull.stamp_file_id); stampImage = stf.buffer; } catch { /* ok */ } }
 
-    const signatoryName = `${actorFull?.last_name ?? ''} ${actorFull?.first_name ?? ''}`.trim();
+    // Nom signataire : Prénom NOM
+    const sFirstName = actorFull?.first_name ?? '';
+    const sLastName  = (actorFull?.last_name ?? '').toUpperCase();
+    const signatoryName = `${sFirstName} ${sLastName}`.trim();
     const signatoryTitle = m.pos_key === 'president' || m.bureau_level === 'leadership' ? `Le Président UJAM${country?.name ? '-' + country.name : ''}` : 'Le Leadership UJAM';
     const appointeeCivility = nominee.sex === 'F' ? 'Madame' : 'Monsieur';
-    const appointeeName = `${nominee.last_name ?? ''} ${nominee.first_name ?? ''}`.trim();
+    // Nominé : Prénom NOM
+    const nFirstName = nominee.first_name ?? '';
+    const nLastName  = (nominee.last_name ?? '').toUpperCase();
+    const appointeeName = `${nFirstName} ${nLastName}`.trim();
     const rule = await ctx.bureaus.rule(m.bureau_level, { country_id: m.country_id, territory_id: m.territory_id });
 
     const pdfBuf = await decretPdf({
