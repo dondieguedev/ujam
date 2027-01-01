@@ -265,18 +265,28 @@ export function governanceRoutes(ctx, r) {
     const isLeadership = rolesOfU.some((r) => r.role === 'leadership');
     if (!canManage && !isLeadership && !u.is_root) throw forbidden('Vous ne pouvez pas gérer ce bureau');
 
-    // ── Supprimer l'ancien décret (fichier + article) définitivement ──
-    if (m.decree_article_id) {
-      try {
-        const oldAtts = await ctx.db.query('select file_id from article_attachments where article_id=$1', [m.decree_article_id]);
-        for (const att of oldAtts) { await ctx.files.remove(att.file_id).catch(() => {}); }
-        await ctx.db.query('delete from article_attachments where article_id=$1', [m.decree_article_id]);
-        await ctx.db.query('delete from articles where id=$1', [m.decree_article_id]);
-      } catch { /* ok */ }
-    }
-    if (m.decree_file_id) {
-      await ctx.files.remove(m.decree_file_id).catch(() => {});
-    }
+    // ── Supprimer TOUS les anciens décrets/articles/fichiers pour ce poste dans ce bureau ──
+    try {
+      const oldMandates = await ctx.db.query(
+        `SELECT decree_file_id, decree_article_id FROM mandates
+         WHERE bureau_id=$1 AND position_id=$2 AND (decree_file_id IS NOT NULL OR decree_article_id IS NOT NULL)`,
+        [m.bureau_id, m.position_id]
+      );
+      for (const old of oldMandates) {
+        if (old.decree_article_id) {
+          const atts = await ctx.db.query('SELECT file_id FROM article_attachments WHERE article_id=$1', [old.decree_article_id]);
+          for (const att of atts) await ctx.files.remove(att.file_id).catch(() => {});
+          await ctx.db.query('DELETE FROM article_attachments WHERE article_id=$1', [old.decree_article_id]);
+          await ctx.db.query('DELETE FROM articles WHERE id=$1', [old.decree_article_id]);
+        }
+        if (old.decree_file_id) await ctx.files.remove(old.decree_file_id).catch(() => {});
+      }
+      await ctx.db.query(
+        `UPDATE mandates SET decree_file_id=NULL, decree_number=NULL, decree_date=NULL, decree_article_id=NULL
+         WHERE bureau_id=$1 AND position_id=$2`,
+        [m.bureau_id, m.position_id]
+      );
+    } catch (e) { console.error('[decree] purge anciens:', e.message); }
 
     const nominee = await ctx.members.byId(m.user_id);
     const country = m.country_id ? await ctx.geo.countryById(m.country_id) : null;
