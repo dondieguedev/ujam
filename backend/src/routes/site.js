@@ -167,6 +167,19 @@ export function siteRoutes(ctx, r) {
     }).send(buffer);
   }));
 
+  /* ── Décret PDF public (par file_id, sans authentification) ── */
+  r.get('/public/decrees/:fileId', wrap(async (req, res) => {
+    const f = await ctx.db.one('select id, original_name, mime, size from files where id=$1 and purpose=$2', [req.params.fileId, 'decret']);
+    if (!f) throw notFound('Décret introuvable');
+    const { buffer } = await ctx.files.read(f.id);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.original_name ?? 'decret.pdf')}`,
+      'Cache-Control': 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    }).send(buffer);
+  }));
+
   /* ============ Administration des contenus ============ */
   r.post('/admin/uploads/image', upload.single('file'), wrap(async (req, res) => {
     const u = need(req);
