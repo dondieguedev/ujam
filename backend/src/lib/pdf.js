@@ -108,12 +108,8 @@ const I18N = {
   },
 };
 
-/* ─── Repères de diagnostic ───
-   NON CHARGÉ    : la valeur n'est pas arrivée jusqu'au PDF
-   DATE INVALIDE : la valeur est arrivée mais n'est pas une date lisible
-   NA            : la valeur est arrivée mais ne tient pas dans l'espace prévu */
-const VERSION = 'DIAG-1';
-const MISSING = 'NON CHARG\u00c9';
+/* Valeur absente : un tiret. Valeur trop longue : police réduite, puis « NA ». */
+const MISSING = '\u2014';
 const BAD_DATE = 'DATE INVALIDE';
 
 const isEmpty = (v) => v === undefined || v === null || String(v).trim() === '';
@@ -186,6 +182,25 @@ function buildMrz({ lastName, firstName, country, expiry, len = 58 }) {
   return (prefix + head + fill + tail).slice(0, len);
 }
 
+/* ─── Disposition choisie sur la page « Ma signature & cachet » ─── */
+const TAILLES = { stamp: [80, 80], sig: [130, 48] }; // mêmes tailles que l'aperçu
+function lireLayout(v) {
+  try {
+    const l = typeof v === 'string' ? JSON.parse(v) : v;
+    return l?.stamp && l?.sig ? l : null;
+  } catch { return null; }
+}
+function poser(doc, img, cx, cy, w, h, rot = 0) {
+  if (!img) return;
+  doc.save();
+  try {
+    doc.rotate(rot, { origin: [cx, cy] });
+    doc.image(img, cx - w / 2, cy - h / 2, { fit: [w, h], align: 'center', valign: 'center' });
+  } catch (e) { console.log('[pdf] signature/cachet illisible (JPG ou PNG requis) :', e.message); }
+  doc.restore();
+}
+const borne = (v, min, max) => Math.min(max, Math.max(min, v));
+
 /* ─── Reçu de paiement A4 ─── */
 export async function receiptPdf({ receipt, paidAt, payer, member, amount, currency, label, provider, country }) {
   const doc = new PDFDocument({ size: 'A4', margin: 56 });
@@ -229,12 +244,11 @@ export async function memberCardPdf({
   photo, mandates = [],
   frontendUrl,
   lang = 'fr',
+  signatory = null, // { name, signature, stamp } : responsable du Leadership en mandat
 }) {
   const W = 420, H = 297;
   const doc = new PDFDocument({ size: [W, H], margin: 0 });
   const t = I18N[lang] ?? I18N.fr;
-
-  console.log(`[carte] ${VERSION} mandats re\u00e7us :`, JSON.stringify(mandates));
 
   // Accepte les noms bruts (pos_title...) et normalisés (position...)
   const list = (Array.isArray(mandates) ? mandates : []).map((m) => ({
@@ -306,23 +320,29 @@ export async function memberCardPdf({
   const PH_X = 8, PH_Y = BODY_Y + 6;
   const PH_W = 76, PH_H = 92;
 
+  let photoOk = false;
   if (photo && photo.length > 0) {
-    // Dessiner la photo sans clip (évite les problèmes de state PDFKit)
-    doc.image(photo, PH_X, PH_Y, { width: PH_W, height: PH_H, cover: [PH_W, PH_H] });
-    doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.nuit).stroke();
-  } else {
+    doc.save();
+    doc.rect(PH_X, PH_Y, PH_W, PH_H).clip(); // rien ne peut dépasser
+    try {
+      doc.image(photo, PH_X, PH_Y, { cover: [PH_W, PH_H], align: 'center', valign: 'center' });
+      photoOk = true;
+    } catch (e) { console.log('[carte] photo illisible (JPG ou PNG requis) :', e.message); }
+    doc.restore();
+  }
+  if (!photoOk) {
     doc.rect(PH_X, PH_Y, PH_W, PH_H).fill('#E8E8E8');
     doc.circle(PH_X + PH_W/2, PH_Y + 32, 18).fill('#BBBBBB');
-    doc.ellipse(PH_X + PH_W/2, PH_Y + 76, 26, 18).fill('#BBBBBB');
-    doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.gris).stroke();
+    doc.ellipse(PH_X + PH_W/2, PH_Y + 74, 26, 18).fill('#BBBBBB');
   }
+  doc.rect(PH_X, PH_Y, PH_W, PH_H).lineWidth(0.8).strokeColor(C.nuit).stroke();
 
   // Poste et bureau sous la photo (toujours affichés pour le diagnostic)
-  const maxY = BODY_Y + BODY_H - 10;
+  const maxY = BODY_Y + BODY_H - 22; // au-dessus du badge
   let my = PH_Y + PH_H + 5;
   doc.rect(PH_X, my - 1, PH_W, 0.5).fill(C.or);
   my += 3;
-  const shown = list.length ? list.slice(0, 2) : [{}];
+  const shown = list.slice(0, 2);
   shown.forEach((m, i) => {
     put(doc, `poste ${i + 1}`, m.position, PH_X, my, PH_W,
         { font: 'Helvetica-Bold', size: 7, min: 4.5, color: C.bleu, maxY });
@@ -331,8 +351,12 @@ export async function memberCardPdf({
         { size: 6, min: 4.5, color: C.gris, maxY });
     my += 10;
   });
-  doc.fillColor(C.gris).font('Helvetica').fontSize(4)
-     .text(VERSION, PH_X, BODY_Y + BODY_H - 6, { lineBreak: false });
+  // Badge MEMBRE ACTIF en bas de la colonne photo
+  const isActive = status === 'active';
+  const badgeY = BODY_Y + BODY_H - 20;
+  doc.rect(PH_X, badgeY, PH_W, 14).fill(isActive ? C.bleu : '#8B0000');
+  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
+     .text(isActive ? t.active : t.inactive, PH_X, badgeY + 3.5, { width: PH_W, align: 'center' });
 
   doc.rect(COL1_W, BODY_Y, 0.5, BODY_H).fill(C.ligne);
 
@@ -377,21 +401,43 @@ export async function memberCardPdf({
   doc.fillColor(C.gris).font('Helvetica').fontSize(6)
      .text(t.scan, QR_X, QR_Y + QR_S + 3, { width: QR_S, align: 'center' });
 
-  // Badge centré dans l'espace sous QR
-  const isActive = status === 'active';
-  const spaceBelow = BODY_H - (QR_Y - BODY_Y) - QR_S - 10;
-  const badgeH = 14;
-  const badgeY = QR_Y + QR_S + 10 + (spaceBelow - badgeH) / 2;
-  doc.rect(QR_X, badgeY, QR_S, badgeH).fill(isActive ? C.bleu : '#8B0000');
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(7)
-     .text(isActive ? t.active : t.inactive, QR_X, badgeY + 3.5, { width: QR_S, align: 'center' });
-
-  // Date expiration
-  const expY = BODY_Y + BODY_H - 20;
+  // Sous le QR : Leadership, signature, cachet, nom
+  const signY = QR_Y + QR_S + 13;
   doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(6.5)
-     .text(t.expiry, QR_X, expY, { lineBreak: false });
-  put(doc, 'expiration', fmtDateShort(expiry), QR_X, expY + 9, QR_S,
-      { font: 'Helvetica-Bold', size: 8, color: C.rouge });
+     .text('Le Leadership UJAM', QR_X, signY, { width: QR_S, align: 'center' });
+  const dessine = (img, x, y, box) => {
+    if (!img) return;
+    try { doc.image(img, x, y, { fit: box, align: 'center', valign: 'center' }); }
+    catch (e) { console.log('[carte] signature/cachet illisible (JPG ou PNG requis) :', e.message); }
+  };
+  const layout = lireLayout(signatory?.layout);
+  if (layout) {
+    const k = QR_S / 220;
+    for (const [cle, img] of [['stamp', signatory.stamp], ['sig', signatory.signature]]) {
+      const o = layout[cle];
+      const [w, h] = TAILLES[cle];
+      const cx = borne(QR_X + QR_S / 2 + (o.x + w / 2 - 110) * k, QR_X + (w * k) / 2, QR_X + QR_S - (w * k) / 2);
+      const cy = borne(signY + 29 + (o.y + h / 2 - 40) * k, signY + 8 + (h * k) / 2, signY + 49 - (h * k) / 2);
+      poser(doc, img, cx, cy, w * k, h * k, o.rot);
+    }
+  } else {
+    dessine(signatory?.signature, QR_X + 22, signY + 14, [54, 30]);
+    dessine(signatory?.stamp, QR_X, signY + 9, [38, 38]);
+  }
+  if (signatory?.name) {
+    let size = 6.5;
+    doc.font('Helvetica-Bold').fontSize(size);
+    while (doc.widthOfString(signatory.name) > QR_S && size > 4.5) doc.fontSize(size -= 0.25);
+    doc.fillColor(C.nuit).text(signatory.name, QR_X, signY + 50, { width: QR_S, align: 'center', height: 14, ellipsis: true });
+  }
+
+  // Date d'expiration : centrée en bas de la colonne du milieu
+  const expY = BODY_Y + BODY_H - 22;
+  const midW = W - QR_COL_W - 12 - COL1_W;
+  doc.fillColor(C.nuit).font('Helvetica-Bold').fontSize(6.5)
+     .text(t.expiry, COL1_W, expY, { width: midW, align: 'center' });
+  doc.fillColor(C.rouge).font('Helvetica-Bold').fontSize(8)
+     .text(fmtDateShort(expiry) || MISSING, COL1_W, expY + 9, { width: midW, align: 'center' });
 
   // ── Pied (fond bleu) ─────────────────────────────
   const FOOT_Y = H - FOOT_H;
@@ -452,7 +498,7 @@ export async function decretPdf(opts) {
     positionTitle = '', bureauName = '', bureauLevel, communeName,
     startDate, endDate, termYears,
     countryName = '', iso2, frontendUrl, siteConfig = {},
-    precedentDecrees,
+    precedentDecrees, layout: disposition,
   } = opts;
 
   const [logo, flag] = await Promise.all([
@@ -607,8 +653,18 @@ export async function decretPdf(opts) {
   doc.font(B).fontSize(T_TEXTE).fillColor(NOIR)
     .text(signatoryTitle || 'Le Leadership UJAM', sx, y0, { width: sw, align: 'center' });
   const yS = doc.y + 4;
-  if (stampImage) { try { doc.image(toImage(stampImage), sx, yS, { fit: [80, 80] }); } catch { /* ok */ } }
-  if (signatureImage) { try { doc.image(toImage(signatureImage), sx + 50, yS + 10, { fit: [130, 55] }); } catch { /* ok */ } }
+  const layout = lireLayout(disposition);
+  if (layout) {
+    const k = sw / 292;
+    for (const [cle, img] of [['stamp', stampImage], ['sig', signatureImage]]) {
+      const o = layout[cle];
+      const [w, h] = TAILLES[cle];
+      const cy = yS + Math.min((o.y + h / 2) * k, 84 - (h * k) / 2);
+      if (img) poser(doc, toImage(img), sx + (o.x + w / 2) * k, cy, w * k, h * k, o.rot);
+    }
+  }
+  if (!layout && stampImage) { try { doc.image(toImage(stampImage), sx, yS, { fit: [80, 80] }); } catch { /* ok */ } }
+  if (!layout && signatureImage) { try { doc.image(toImage(signatureImage), sx + 50, yS + 10, { fit: [130, 55] }); } catch { /* ok */ } }
   doc.font(B).fontSize(T_TEXTE)
     .text(signatoryName, sx, yS + 86, { width: sw, align: 'center', underline: true });
   const ySig = doc.y;

@@ -121,7 +121,32 @@ export function membershipRoutes(ctx, r) {
     // Langue de la carte (depuis ?lang=fr|en, défaut fr)
     const lang = req.query.lang === 'en' ? 'en' : 'fr';
 
+    // Responsable du Leadership dont le mandat est en cours (premier poste dans l'ordre)
+    const chef = await ctx.db.one(
+      `SELECT us.first_name, us.last_name, us.signature_file_id, us.stamp_file_id, us.signature_layout
+       FROM mandates m
+       JOIN positions p ON p.id = m.position_id
+       JOIN bureaus b ON b.id = m.bureau_id
+       JOIN users us ON us.id = m.user_id
+       WHERE b.level = 'leadership' AND m.status = 'active'
+         AND m.start_date <= CURRENT_DATE AND m.end_date >= CURRENT_DATE
+       ORDER BY p.sort, m.start_date
+       LIMIT 1`,
+      []
+    );
+    const lire = async (id) => {
+      if (!id) return null;
+      try { return (await ctx.files.read(id)).buffer; } catch { return null; }
+    };
+    const signatory = chef ? {
+      name: `${chef.first_name ?? ''} ${(chef.last_name ?? '').toUpperCase()}`.trim(),
+      signature: await lire(chef.signature_file_id),
+      stamp: await lire(chef.stamp_file_id),
+      layout: chef.signature_layout,
+    } : null;
+
     pdf(res, await memberCardPdf({
+      signatory,
       firstName:   u.first_name ?? '',
       lastName:    u.last_name ?? '',
       sex:         u.sex,
@@ -136,7 +161,7 @@ export function membershipRoutes(ctx, r) {
       territory,
       since:       u.activated_at,
       status:      u.status,
-      lang:        u.lang ?? 'fr',
+      lang,
       verifyUrl:   `${ctx.cfg.appUrl}/verification/${u.member_number}`,
       photo:       photoBuffer,
       lang,

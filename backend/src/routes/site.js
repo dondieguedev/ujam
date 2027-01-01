@@ -127,6 +127,24 @@ export function siteRoutes(ctx, r) {
     res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=60' }).send(f.buffer);
   }));
 
+  // Disposition (position et rotation) du cachet et de la signature
+  const place = z.object({ x: z.number().min(0).max(300), y: z.number().min(0).max(60), rot: z.number().min(-180).max(180) });
+  r.get('/me/signature-layout', wrap(async (req, res) => {
+    const u = need(req);
+    const row = await ctx.db.one('select signature_layout from users where id=$1', [u.id]);
+    let layout = null;
+    try { layout = row?.signature_layout ? JSON.parse(row.signature_layout) : null; } catch { /* ignoré */ }
+    res.json({ layout });
+  }));
+  r.post('/me/signature-layout', signatureUpload.none(), wrap(async (req, res) => {
+    const u = need(req);
+    let raw;
+    try { raw = JSON.parse(req.body.layout); } catch { throw bad('Disposition invalide'); }
+    const layout = parse(z.object({ stamp: place, sig: place }), raw);
+    await ctx.db.query('update users set signature_layout=$2 where id=$1', [u.id, JSON.stringify(layout)]);
+    res.json({ ok: true });
+  }));
+
   /* ============ Téléchargement public de pièces jointes ============ */
     r.get('/public/attachments/:id/download', wrap(async (req, res) => {
     const att = await ctx.db.one(

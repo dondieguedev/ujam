@@ -234,7 +234,7 @@ export function governanceRoutes(ctx, r) {
     }
 
     // Signature + cachet du signataire
-    const actorFull = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id from users where id=$1', [u.id]);
+    const actorFull = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id, signature_layout from users where id=$1', [u.id]);
     let signatureImage = body.signatureImage || null;
     let stampImage = null;
     if (actorFull?.signature_file_id && !signatureImage) { try { const sf = await ctx.files.read(actorFull.signature_file_id); signatureImage = sf.buffer; } catch { /* ok */ } }
@@ -254,7 +254,7 @@ export function governanceRoutes(ctx, r) {
 
     const pdfBuf = await decretPdf({
       decretNumber, signatureDate: body.signatureDate, signatoryName, signatoryTitle,
-      signatureImage, stampImage, appointeeName, appointeeCivility,
+      signatureImage, stampImage, layout: actorFull?.signature_layout, appointeeName, appointeeCivility,
       appointeeMemberNumber: nominee.member_number, positionTitle: m.pos_title,
       bureauName: m.bureau_name, bureauLevel: m.bureau_level,
       startDate: m.start_date, endDate: m.end_date, termYears: rule.term_years ?? 3,

@@ -5,6 +5,13 @@ import { Alert, Btn, Card, useToast } from '../../ui.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
+/* Rôle réel de la personne connectée (selon ce que l'API renvoie) */
+function roleOf(user) {
+  const m = user.mandates?.[0];
+  return user.signatory_title || user.position_title || user.pos_title
+    || m?.position || m?.pos_title || user.role_label || null;
+}
+
 /* ─── Canvas de dessin de signature ─── */
 function SignatureCanvas({ onSave }) {
   const canvasRef = useRef(null);
@@ -47,92 +54,68 @@ function SignatureCanvas({ onSave }) {
   );
 }
 
-/* ─── Aperçu interactif ─── */
-function Preview({ user, ts, stampOffset, sigOffset, onChangeStamp, onChangeSig }) {
-  // Nom affiché : Prénom NOM
-  const parts = [`${user.first_name ?? ''} ${(user.last_name ?? '').toUpperCase()}`.trim()];
-  const displayName = parts[0] || 'Prénom NOM';
-  const title = 'Le Leadership UJAM';
+/* ─── Curseurs : position + rotation ─── */
+function Controls({ title, value, onChange, maxX }) {
+  const sliders = [
+    ['x', 'Gauche/Droite', 0, maxX],
+    ['y', 'Haut/Bas', 0, 60],
+    ['rot', `Rotation (${value.rot}°)`, -180, 180],
+  ];
+  return (
+    <div>
+      <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{title}</p>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'end' }}>
+        {sliders.map(([key, label, min, max]) => (
+          <label key={key} style={{ fontSize: 12 }}>{label}
+            <input type="range" min={min} max={max} value={value[key]}
+              onChange={(e) => onChange({ ...value, [key]: +e.target.value })}
+              style={{ display: 'block', width: 160 }} />
+          </label>
+        ))}
+        <Btn kind="secondary" small onClick={() => onChange({ ...value, rot: 0 })}>Redresser</Btn>
+      </div>
+    </div>
+  );
+}
 
-  const stampSrc  = user.stamp_file_id     ? `${API_BASE}/api/me/stamp?t=${ts}`     : null;
-  const sigSrc    = user.signature_file_id ? `${API_BASE}/api/me/signature?t=${ts}` : null;
+/* ─── Aperçu interactif ─── */
+function Preview({ user, ts, stamp, sig, onChangeStamp, onChangeSig }) {
+  const displayName = `${user.first_name ?? ''} ${(user.last_name ?? '').toUpperCase()}`.trim() || 'Prénom NOM';
+  const role = roleOf(user);
+
+  const stampSrc = user.stamp_file_id     ? `${API_BASE}/api/me/stamp?t=${ts}`     : null;
+  const sigSrc   = user.signature_file_id ? `${API_BASE}/api/me/signature?t=${ts}` : null;
 
   const BOX_W = 340, STAMP_W = 80, SIG_W = 130, SIG_H = 48;
+  const place = (o, width, height) => ({
+    position: 'absolute', left: o.x, top: o.y, width, height,
+    objectFit: 'contain', transform: `rotate(${o.rot}deg)`,
+  });
 
   return (
     <div>
       <h3 style={{ fontSize: 16, marginBottom: 8 }}>Aperçu de la disposition</h3>
       <p className="soft" style={{ fontSize: 12, marginBottom: 12 }}>
-        Utilisez les curseurs ci-dessous pour ajuster la position du cachet et de la signature.
-        C'est cette disposition qui sera utilisée sur les décrets.
+        Ajustez la position et la rotation. Enregistrez pour l’appliquer aux cartes et aux prochains décrets.
       </p>
 
-      {/* Aperçu visuel */}
-      <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: 24, maxWidth: BOX_W, position: 'relative', overflow: 'hidden', minHeight: 140 }}>
-        {/* Titre signataire */}
-        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: 12, color: '#07161B', marginBottom: 8 }}>{title}</p>
-
-        <div style={{ position: 'relative', height: 100 }}>
-          {/* Cachet */}
-          {stampSrc && (
-            <img src={stampSrc} alt="cachet"
-              style={{ position: 'absolute', left: stampOffset.x, top: stampOffset.y, width: STAMP_W, height: STAMP_W, objectFit: 'contain', opacity: .85 }} />
-          )}
-          {/* Signature */}
-          {sigSrc && (
-            <img src={sigSrc} alt="signature"
-              style={{ position: 'absolute', left: sigOffset.x, top: sigOffset.y, width: SIG_W, height: SIG_H, objectFit: 'contain' }} />
-          )}
-          {!stampSrc && !sigSrc && (
-            <p className="soft" style={{ textAlign: 'center', paddingTop: 32, fontSize: 13 }}>Uploadez votre signature et/ou cachet pour voir l'aperçu</p>
-          )}
-        </div>
-
-        {/* Nom souligné */}
-        <p style={{ textAlign: 'center', fontWeight: 900, fontSize: 12, color: '#07161B', borderBottom: '2px solid #07161B', display: 'inline-block', marginLeft: '50%', transform: 'translateX(-50%)' }}>
-          {displayName}
+      <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: 24, maxWidth: BOX_W, overflow: 'hidden', textAlign: 'center' }}>
+        <p style={{ fontWeight: 700, fontSize: 12, color: '#07161B', marginBottom: 8 }}>
+          {role ?? 'Rôle non renseigné'}
         </p>
+        <div style={{ position: 'relative', height: 100 }}>
+          {stampSrc && <img src={stampSrc} alt="cachet" style={{ ...place(stamp, STAMP_W, STAMP_W), opacity: .85 }} />}
+          {sigSrc && <img src={sigSrc} alt="signature" style={place(sig, SIG_W, SIG_H)} />}
+        </div>
+        <span style={{ fontWeight: 900, fontSize: 12, color: '#07161B', borderBottom: '2px solid #07161B' }}>
+          {displayName}
+        </span>
       </div>
 
-      {/* Curseurs d'ajustement */}
-      {(stampSrc || sigSrc) && (
-        <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {stampSrc && (
-            <div>
-              <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Position du cachet</p>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                <label style={{ fontSize: 12 }}>Gauche/Droite
-                  <input type="range" min={0} max={BOX_W - STAMP_W - 24} value={stampOffset.x}
-                    onChange={(e) => onChangeStamp({ ...stampOffset, x: +e.target.value })}
-                    style={{ display: 'block', width: 160 }} />
-                </label>
-                <label style={{ fontSize: 12 }}>Haut/Bas
-                  <input type="range" min={0} max={60} value={stampOffset.y}
-                    onChange={(e) => onChangeStamp({ ...stampOffset, y: +e.target.value })}
-                    style={{ display: 'block', width: 160 }} />
-                </label>
-              </div>
-            </div>
-          )}
-          {sigSrc && (
-            <div>
-              <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Position de la signature</p>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                <label style={{ fontSize: 12 }}>Gauche/Droite
-                  <input type="range" min={0} max={BOX_W - SIG_W - 24} value={sigOffset.x}
-                    onChange={(e) => onChangeSig({ ...sigOffset, x: +e.target.value })}
-                    style={{ display: 'block', width: 160 }} />
-                </label>
-                <label style={{ fontSize: 12 }}>Haut/Bas
-                  <input type="range" min={0} max={60} value={sigOffset.y}
-                    onChange={(e) => onChangeSig({ ...sigOffset, y: +e.target.value })}
-                    style={{ display: 'block', width: 160 }} />
-                </label>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {stampSrc && <Controls title="Cachet" value={stamp} onChange={onChangeStamp} maxX={BOX_W - STAMP_W - 48} />}
+        {sigSrc && <Controls title="Signature" value={sig} onChange={onChangeSig} maxX={BOX_W - SIG_W - 48} />}
+      </div>
     </div>
   );
 }
@@ -146,11 +129,24 @@ export default function Signature() {
   const [showCanvas, setShowCanvas] = useState(false);
   const [ts, setTs] = useState(Date.now());
 
-  // Positions par défaut cachet/signature (en px dans l'aperçu)
-  const [stampOffset, setStampOffset] = useState({ x: 10, y: 5 });
-  const [sigOffset,   setSigOffset]   = useState({ x: 80, y: 15 });
+  // Position (px dans l'aperçu) et rotation (degrés)
+  const [stamp, setStamp] = useState({ x: 10, y: 5, rot: 0 });
+  const [sig,   setSig]   = useState({ x: 80, y: 15, rot: 0 });
 
   const run = async (fn) => { setBusy(true); setErr(''); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
+
+  // Recharge la disposition enregistrée
+  useEffect(() => {
+    api.get('/me/signature-layout')
+      .then(({ layout }) => { if (layout) { setStamp(layout.stamp); setSig(layout.sig); } })
+      .catch((e) => setErr(e.message));
+  }, []);
+
+  const saveLayout = () => run(async () => {
+    const fd = new FormData(); fd.append('layout', JSON.stringify({ stamp, sig }));
+    await api.upload('/me/signature-layout', fd);
+    toast('Disposition enregistrée');
+  });
 
   const uploadSignature = (fd) => run(async () => {
     await api.upload('/me/signature', fd);
@@ -158,14 +154,15 @@ export default function Signature() {
   });
 
   const uploadFromFile = (kind) => async (e) => {
-    const file = e.target.files[0]; if (!file) return;
+    const input = e.target;
+    const file = input.files[0]; if (!file) return;
     const fd = new FormData(); fd.append('file', file);
     await run(async () => {
       await api.upload(`/me/${kind}`, fd);
       toast(kind === 'signature' ? 'Signature enregistrée' : 'Cachet enregistré');
       setTs(Date.now()); await refresh();
     });
-    e.target.value = '';
+    input.value = '';
   };
 
   const remove = (kind) => () => run(async () => {
@@ -242,11 +239,11 @@ export default function Signature() {
     {/* ── Aperçu interactif ── */}
     {(hasSignature || hasStamp) && (
       <Card>
-        <Preview
-          user={user} ts={ts}
-          stampOffset={stampOffset} sigOffset={sigOffset}
-          onChangeStamp={setStampOffset} onChangeSig={setSigOffset}
-        />
+        <Preview user={user} ts={ts} stamp={stamp} sig={sig}
+          onChangeStamp={setStamp} onChangeSig={setSig} />
+        <div style={{ marginTop: 16 }}>
+          <Btn busy={busy} onClick={saveLayout}>Enregistrer la disposition</Btn>
+        </div>
       </Card>
     )}
   </>;
