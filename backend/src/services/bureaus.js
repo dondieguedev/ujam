@@ -366,7 +366,7 @@ export function createBureaus(ctx) {
       if (level === 'leadership') {
         title = 'Le Leadership UJAM';
       } else if (level === 'coordination') {
-        title = 'Le Bureau de Coordination UJAM';
+        title = 'Le Leadership UJAM';
       } else if (level === 'national') {
         const isPresident = /pr[ée]sident/i.test(m.pos_title) || m.pos_key === 'president';
         title = isPresident

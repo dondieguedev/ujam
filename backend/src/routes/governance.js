@@ -387,9 +387,7 @@ export function governanceRoutes(ctx, r) {
     const signatoryName = `${sFirstName} ${sLastName}`.trim();
     // Titre officiel du signataire selon son mandat le plus élevé
     const sigInfo = await ctx.bureaus.resolveSignatoryTitle(u.id).catch(() => null);
-    const signatoryTitle = sigInfo?.title ?? (m.pos_key === 'president' || m.bureau_level === 'leadership'
-      ? `Le Président UJAM${country?.name ? '-' + country.name : ''}`
-      : 'Le Leadership UJAM');
+    const signatoryTitle = sigInfo?.title ?? 'Le Leadership UJAM';
     // Commune pour les gouverneurs
     const communeName = sigInfo?.communeName || m.bureau_name.replace(/^bureau\s+communal\s*[-–de'd']+\s*/i, '').trim();
     const appointeeCivility = nominee.sex === 'F' ? 'Madame' : 'Monsieur';
