@@ -180,18 +180,55 @@ export function createBureaus(ctx) {
         try {
           const dp = m._decree_params;
           const country = dp.countryId ? await ctx.geo.countryById(dp.countryId) : null;
-          const counterKey = `decret:${dp.bureauLevel}:${country?.iso2 ?? 'XX'}`;
-          const yr = new Date().getFullYear().toString().slice(-2);
-          const mo = String(new Date().getMonth() + 1).padStart(2, '0');
-          const counter = await ctx.db.one(
-            `insert into counters(name, last) values ($1, 1) on conflict (name) do update set last = counters.last + 1 returning last`,
-            [counterKey]
-          );
-          const num = String(counter.last).padStart(3, '0');
-          const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[dp.bureauLevel] ?? 'SN';
-          const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
-          const decretNumber = `N°${num}/${isoCode}/${levelCode}/${mo}-${yr}`;
-          const actorUser = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id from users where id=$1', [dp.actorId ?? actor.id]);
+          const iso = country?.iso2 ?? 'XX';
+          const yr = new Date().getFullYear().toString();
+          const level = dp.bureauLevel;
+
+          // Construire le suffixe selon le niveau (même logique que la route standalone)
+          let terr = null;
+          if (bureau.territory_id) {
+            terr = await ctx.db.one(`
+              SELECT t.code terr_code, t.level terr_level,
+                     t2.code parent_code, t2.level parent_level,
+                     t3.code gp_code
+              FROM territories t
+              LEFT JOIN territories t2 ON t2.id = t.parent_id
+              LEFT JOIN territories t3 ON t3.id = t2.parent_id
+              WHERE t.id = $1`, [bureau.territory_id]).catch(() => null);
+          }
+          let depCode = '', comCode = '', arrCode = '';
+          if (terr) {
+            if (terr.terr_level === 2)      { comCode = (terr.terr_code ?? '').toUpperCase(); depCode = (terr.parent_code ?? '').toUpperCase(); }
+            else if (terr.terr_level === 1) { depCode = (terr.terr_code ?? '').toUpperCase(); }
+            else if (terr.terr_level === 3) { arrCode = (terr.terr_code ?? '').toUpperCase(); comCode = (terr.parent_code ?? '').toUpperCase(); depCode = (terr.gp_code ?? '').toUpperCase(); }
+          }
+          // Rôles du signataire pour choisir le format
+          const rolesOfActor = await ctx.rbac.rolesOf(actor);
+          const isLeadershipA = rolesOfActor.some((r) => r.role === 'leadership') || actor.is_root;
+          const isNationalA   = rolesOfActor.some((r) => r.role === 'national_admin');
+          const isCommunalA   = rolesOfActor.some((r) => r.role === 'communal_admin');
+          let suffix;
+          if (level === 'leadership' || level === 'coordination') {
+            suffix = `UJAM/L/VL/SG/${yr}`;
+          } else if (level === 'national' || (level === 'communal' && (isLeadershipA || isNationalA))) {
+            suffix = `UJAM-${iso}/Pr/VP/SN/${yr}`;
+          } else if (level === 'communal' && isCommunalA) {
+            suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
+          } else if (level === 'departmental') {
+            suffix = `UJAM-${iso}/${depCode}/G/VG/SG/${yr}`;
+          } else if (level === 'territorial') {
+            suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/${arrCode}/G/VG/SG/${yr}`;
+          } else {
+            suffix = `UJAM-${iso}/SN/${yr}`;
+          }
+
+          // Numéro complet : incrémenter le compteur automatiquement
+          const counterKey = `decret:${level}:${iso}`;
+          await ctx.db.query(`insert into counters(name, last) values ($1, 1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
+          const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
+          const decretNumber = `N°${String(ctr.last).padStart(3, '0')}/${suffix}`;
+
+          const actorUser = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id, signature_layout from users where id=$1', [dp.actorId ?? actor.id]);
 
           // Charger signature et cachet depuis la DB
           let signatureImage = decree.signatureImage || null;
@@ -202,19 +239,24 @@ export function createBureaus(ctx) {
           if (actorUser?.stamp_file_id) {
             try { const stf = await ctx.files.read(actorUser.stamp_file_id); stampImage = stf.buffer; } catch { /* ok */ }
           }
-          const signatoryName = `${actorUser?.last_name ?? ''} ${actorUser?.first_name ?? ''}`.trim();
-          const posKey = bureau.positions.find((p) => p.id === positionId)?.key ?? '';
-          const signatoryTitle = posKey === 'president' || dp.bureauLevel === 'leadership'
-            ? `Le Président UJAM${country?.name ? '-' + country.name : ''}`
-            : 'Le Leadership UJAM';
+          // Prénom NOM (pas NOM Prénom)
+          const aFirstName = actorUser?.first_name ?? '';
+          const aLastName  = (actorUser?.last_name ?? '').toUpperCase();
+          const signatoryName = `${aFirstName} ${aLastName}`.trim();
+          // Titre officiel depuis les mandats actifs du signataire
+          const sigInfo = await api.resolveSignatoryTitle(dp.actorId ?? actor.id).catch(() => null);
+          const signatoryTitle = sigInfo?.title ?? 'Le Leadership UJAM';
           const appointeeCivility = u.sex === 'F' ? 'Madame' : 'Monsieur';
-          const appointeeName = `${u.last_name ?? ''} ${u.first_name ?? ''}`.trim();
+          const uFirstName = u.first_name ?? '';
+          const uLastName  = (u.last_name ?? '').toUpperCase();
+          const appointeeName = `${uFirstName} ${uLastName}`.trim();
           const site = await ctx.settings.get('site');
           const pdfBuf = await decretPdf({
             decretNumber, signatureDate: decree.signatureDate,
             signatoryName, signatoryTitle,
             signatureImage: signatureImage || null,
             stampImage: stampImage || null,
+            layout: actorUser?.signature_layout,
             appointeeName, appointeeCivility,
             appointeeMemberNumber: u.member_number,
             positionTitle: dp.positionTitle, bureauName: dp.bureauName, bureauLevel: dp.bureauLevel,
@@ -230,8 +272,9 @@ export function createBureaus(ctx) {
           });
           const articleTitle = `Décret de nomination : ${dp.positionTitle} - ${dp.bureauName}`;
           const articleBody = `<p><strong>Décision ${decretNumber}</strong> portant nomination de ${appointeeCivility} ${appointeeName} au poste de ${dp.positionTitle} du ${dp.bureauName}.</p><p>Fait à Adjohoun, le ${new Date(decree.signatureDate || dp.startDate).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}.</p>`;
-          const article = await ctx.cms.createArticle(actor, { category: 'communique', title: articleTitle, body: articleBody, countryId: dp.countryId ?? null });
-          await ctx.cms.setArticleStatus(actor, article.id, 'published');
+          const articleActor = actor.is_root ? actor : { ...actor, is_root: true };
+          const article = await ctx.cms.createArticle(articleActor, { category: 'communique', title: articleTitle, body: articleBody, countryId: dp.countryId ?? null });
+          await ctx.cms.setArticleStatus(articleActor, article.id, 'published');
           await ctx.db.query(`insert into article_attachments(article_id, file_id, label) values ($1,$2,$3)`, [article.id, fileRec.id, `Décret ${decretNumber}`]);
           await ctx.db.query(`update mandates set decree_file_id=$1, decree_number=$2, decree_date=$3, decree_article_id=$4 where id=$5`, [fileRec.id, decretNumber, decree.signatureDate || dp.startDate, article.id, dp.mandateId]);
           m.decree_number = decretNumber; m.decree_file_id = fileRec.id; m.decree_url = fileRec.url;

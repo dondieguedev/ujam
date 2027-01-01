@@ -3,75 +3,6 @@ import { wrap, parse, uuidS, dateS } from '../lib/util.js';
 import { bad, unauthorized, forbidden, notFound } from '../lib/errors.js';
 import { LEVEL_ORDER } from '../services/rbac.js';
 
-/**
- * Construit le numéro de décret selon le niveau et le poste.
- * Règles :
- * - Leadership/Coordination : N°NNN/UJAM/L/VL/SG/YYYY
- * - National (Président)    : N°NNN/UJAM-ISO/Pr/VP/SN/YYYY
- * - Communal signé par leadership pour un Gouverneur : N°NNN/UJAM-ISO/Pr/VP/SN/YYYY
- * - Communal signé par Gouverneur pour son bureau   : N°NNN/UJAM-ISO/DEP/BC-COM/G/VG/SG/YYYY
- * - Territorial            : N°NNN/UJAM-ISO/DEP/BC-COM/TERR/G/VG/SG/YYYY
- */
-async function _buildDecretNumber({ level, num, iso, yr, ctx, bureauTerritoryId, actorId, nomineePosKey }) {
-  const base = `N°${num}`;
-  const ujam = iso ? `UJAM-${iso}` : 'UJAM';
-
-  if (level === 'leadership' || level === 'coordination') {
-    return `${base}/${ujam}/L/VL/SG/${yr}`;
-  }
-  if (level === 'national') {
-    return `${base}/${ujam}/Pr/VP/SN/${yr}`;
-  }
-  if (level === 'departmental') {
-    // Récupérer le code du département
-    const dep = bureauTerritoryId
-      ? await ctx.db.one('select code from territories where id=$1', [bureauTerritoryId])
-      : null;
-    const depCode = dep?.code?.toUpperCase() ?? 'DEP';
-    return `${base}/${ujam}/${depCode}/Pr/VP/SN/${yr}`;
-  }
-  if (level === 'communal') {
-    // Vérifier si le signataire est lui-même Gouverneur de ce bureau
-    const actorIsGouv = actorId ? await ctx.db.one(
-      `select 1 x from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id
-       where m.user_id=$1 and m.status='active' and b.level='communal'
-         and lower(p.title) like '%gouverneur%'`,
-      [actorId]
-    ) : null;
-
-    if (actorIsGouv) {
-      // Gouverneur signe pour son propre bureau
-      const terr = bureauTerritoryId
-        ? await ctx.db.one(`
-            select com.code com_code, dep.code dep_code
-            from territories com
-            join territories dep on dep.id=com.parent_id
-            where com.id=$1`, [bureauTerritoryId])
-        : null;
-      const dep = terr?.dep_code?.toUpperCase() ?? 'DEP';
-      const com = terr?.com_code?.toUpperCase() ?? 'COM';
-      return `${base}/${ujam}/${dep}/BC-${com}/G/VG/SG/${yr}`;
-    }
-    // Leadership signe pour nommer un Gouverneur
-    return `${base}/${ujam}/Pr/VP/SN/${yr}`;
-  }
-  if (level === 'territorial') {
-    const terr = bureauTerritoryId
-      ? await ctx.db.one(`
-          select arr.code arr_code, com.code com_code, dep.code dep_code
-          from territories arr
-          join territories com on com.id=arr.parent_id
-          join territories dep on dep.id=com.parent_id
-          where arr.id=$1`, [bureauTerritoryId])
-      : null;
-    const dep = terr?.dep_code?.toUpperCase() ?? 'DEP';
-    const com = terr?.com_code?.toUpperCase() ?? 'COM';
-    const arr = terr?.arr_code?.toUpperCase() ?? 'ARR';
-    return `${base}/${ujam}/${dep}/BC-${com}/${arr}/G/VG/SG/${yr}`;
-  }
-  return `${base}/${ujam}/SN/${yr}`;
-}
-
 export function governanceRoutes(ctx, r) {
   const need = (req) => { if (!req.user) throw unauthorized(); return req.user; };
   const step = (req) => ctx.auth.requireStepUp(req.session);
@@ -334,15 +265,13 @@ export function governanceRoutes(ctx, r) {
     const isLeadership = rolesOfU.some((r) => r.role === 'leadership');
     if (!canManage && !isLeadership && !u.is_root) throw forbidden('Vous ne pouvez pas gérer ce bureau');
 
-    // ── Supprimer l'ancien décret (fichier + article) si existant ──
+    // ── Supprimer l'ancien décret (fichier + article) définitivement ──
     if (m.decree_article_id) {
       try {
-        // Archiver l'ancien article
-        await ctx.cms.setArticleStatus(u, m.decree_article_id, 'archived').catch(() => {});
-        // Supprimer les pièces jointes de l'ancien article
         const oldAtts = await ctx.db.query('select file_id from article_attachments where article_id=$1', [m.decree_article_id]);
         for (const att of oldAtts) { await ctx.files.remove(att.file_id).catch(() => {}); }
         await ctx.db.query('delete from article_attachments where article_id=$1', [m.decree_article_id]);
+        await ctx.db.query('delete from articles where id=$1', [m.decree_article_id]);
       } catch { /* ok */ }
     }
     if (m.decree_file_id) {
