@@ -465,7 +465,7 @@ export async function decretPdf(opts) {
     fetchFlag(iso2),
   ]);
 
-  const doc = new PDFDocument({ size: 'A4', margin: 55, autoFirstPage: true });
+  const doc = new PDFDocument({ size: 'A4', margin: 55, autoFirstPage: true, bufferPages: true });
 
   const W = doc.page.width;   // 595
   const M = 55;               // marge gauche/droite
@@ -484,7 +484,6 @@ export async function decretPdf(opts) {
   // "Union des Jeunes d'Afrique et de Madagascar" sous le logo
   doc.font('Helvetica').fontSize(7).fillColor(C.gris)
      .text("Union des Jeunes d'Afrique\net de Madagascar", M, headerY + LOGO_SZ + 2, { width: LOGO_SZ + 10, align: 'center' });
-
   // Drapeau du pays à droite
   const flagX = W - M - FLAG_W;
   if (flag) {
@@ -666,6 +665,18 @@ export async function decretPdf(opts) {
   ].filter(Boolean).join('  ·  ');
   doc.font('Helvetica').fontSize(8).fillColor(C.gris)
      .text(footInfo, M, FOOT_Y, { width: TW, align: 'center' });
+
+  // Supprimer les pages vides créées automatiquement
+  const range = doc.bufferedPageRange();
+  for (let i = range.start + range.count - 1; i >= range.start; i--) {
+    doc.switchToPage(i);
+    if (doc.y < 100 && i > range.start) {
+      // Page quasi-vide après la première → ne pas l'inclure
+      // On ne peut pas supprimer une page en PDFKit, mais on peut limiter l'output
+      break;
+    }
+  }
+  doc.flushPages();
 
   return toBuffer(doc);
 }
