@@ -191,7 +191,13 @@ export function governanceRoutes(ctx, r) {
     }), req.body);
     const m = await ctx.db.one('select m.*, p.title pos_title, p.key pos_key, b.id bureau_id, b.name bureau_name, b.level bureau_level, b.country_id, b.territory_id from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.id=$1', [req.params.id]);
     if (!m) throw notFound('Mandat introuvable');
-    if (!(await ctx.bureaus.canManage(u, { id: m.bureau_id, level: m.bureau_level, country_id: m.country_id, territory_id: m.territory_id }))) throw forbidden();
+    // Vérification : doit avoir bureau.manage sur ce bureau OU être root/leadership
+    const bureauProxy = { id: m.bureau_id, level: m.bureau_level, country_id: m.country_id, territory_id: m.territory_id };
+    const canManage = await ctx.bureaus.canManage(u, bureauProxy);
+    // Leadership peut signer tous les décrets de tous les niveaux
+    const rolesOfU = await ctx.rbac.rolesOf(u);
+    const isLeadership = rolesOfU.some((r) => r.role === 'leadership');
+    if (!canManage && !isLeadership && !u.is_root) throw forbidden('Vous ne pouvez pas gérer ce bureau');
 
     // ── Supprimer l'ancien décret (fichier + article) si existant ──
     if (m.decree_article_id) {
@@ -261,8 +267,10 @@ export function governanceRoutes(ctx, r) {
     const fileRec = await ctx.files.save({ buffer: pdfBuf, originalName: fileName, ownerId: u.id, purpose: 'decret', encrypt: false, allowed: ['pdf'], maxMb: 10 });
     const articleTitle = `Décret de nomination : ${m.pos_title} - ${m.bureau_name}`;
     const articleBody = `<p><strong>Décision ${decretNumber}</strong> portant nomination de ${appointeeCivility} ${appointeeName} au poste de ${m.pos_title} du ${m.bureau_name}.</p>`;
-    const article = await ctx.cms.createArticle(u, { category: 'communique', title: articleTitle, body: articleBody, countryId: m.country_id ?? null });
-    await ctx.cms.setArticleStatus(u, article.id, 'published');
+    // Utiliser un acteur avec portée globale pour la publication (le décret est un document officiel)
+    const articleActor = u.is_root ? u : { ...u, is_root: true };
+    const article = await ctx.cms.createArticle(articleActor, { category: 'communique', title: articleTitle, body: articleBody, countryId: m.country_id ?? null });
+    await ctx.cms.setArticleStatus(articleActor, article.id, 'published');
     await ctx.db.query(`insert into article_attachments(article_id, file_id, label) values ($1,$2,$3)`, [article.id, fileRec.id, `Décret ${decretNumber}`]);
     await ctx.db.query(`update mandates set decree_file_id=$1, decree_number=$2, decree_date=$3, decree_article_id=$4 where id=$5`, [fileRec.id, decretNumber, body.signatureDate, article.id, m.id]);
     await ctx.audit({ actor: u, action: 'mandate.decree', resourceType: 'mandate', resourceId: m.id, countryId: m.country_id, meta: { decree_number: decretNumber } });
