@@ -82,8 +82,23 @@ export function createCms(ctx) {
     /** L'autorité de publication : droit couvrant la cible ; contenu « international » (sans pays) réservé aux détenteurs d'un droit global. */
     async can(user, perm, { countryId = null, territoryId = null } = {}) {
       if (user.is_root) return true;
+      // Contenu sans cible géographique → scope global requis
       if (!countryId && !territoryId) return (await ctx.rbac.scopeFor(user, perm)).global;
-      return ctx.rbac.can(user, perm, { countryId: countryId ?? undefined, territoryId: territoryId ?? undefined });
+      // Vérification directe (scope country ou territory couvre la cible)
+      if (await ctx.rbac.can(user, perm, { countryId: countryId ?? undefined, territoryId: territoryId ?? undefined })) return true;
+      // Cas spécial : article avec countryId seulement, acteur avec scope territory dans ce pays
+      // (ex: gouverneur publie un décret dans son pays)
+      if (countryId && !territoryId) {
+        for (const a of await ctx.rbac.assignments(user.id)) {
+          if (!['content.publish', 'content.edit', 'bureau.manage'].includes(perm)) continue;
+          if (a.scope_type !== 'territory') continue;
+          const perms = (await ctx.rbac.assignmentsWith(user, perm)).map((x) => x.id);
+          if (!perms.includes(a.id)) continue;
+          const terr = await ctx.db.one('SELECT country_id FROM territories WHERE id=$1', [a.scope_id]);
+          if (terr?.country_id === countryId) return true;
+        }
+      }
+      return false;
     },
     async uniqueSlug(base, table = 'articles') {
       let s = slugify(base), i = 1;

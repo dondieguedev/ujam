@@ -266,47 +266,42 @@ export function governanceRoutes(ctx, r) {
     if (!canManage && !isLeadership && !u.is_root) throw forbidden('Vous ne pouvez pas gérer ce bureau');
 
     // ── Supprimer TOUS les anciens décrets/articles/fichiers pour ce poste dans ce bureau ──
-    try {
-      // 1. Via les mandats qui ont decree_article_id renseigné (mandats récents)
-      const oldMandates = await ctx.db.query(
-        `SELECT decree_file_id, decree_article_id FROM mandates
-         WHERE bureau_id=$1 AND position_id=$2 AND (decree_file_id IS NOT NULL OR decree_article_id IS NOT NULL)`,
-        [m.bureau_id, m.position_id]
-      );
-      for (const old of oldMandates) {
-        if (old.decree_article_id) {
-          const atts = await ctx.db.query('SELECT file_id FROM article_attachments WHERE article_id=$1', [old.decree_article_id]);
-          for (const att of atts) await ctx.files.remove(att.file_id).catch(() => {});
-          await ctx.db.query('DELETE FROM article_attachments WHERE article_id=$1', [old.decree_article_id]);
-          await ctx.db.query('DELETE FROM articles WHERE id=$1', [old.decree_article_id]);
-        }
-        if (old.decree_file_id) await ctx.files.remove(old.decree_file_id).catch(() => {});
-      }
-      await ctx.db.query(
-        `UPDATE mandates SET decree_file_id=NULL, decree_number=NULL, decree_date=NULL, decree_article_id=NULL
-         WHERE bureau_id=$1 AND position_id=$2`,
-        [m.bureau_id, m.position_id]
-      );
+    // Helper : supprime un article et ses pièces jointes
+    const purgeArticle = async (articleId) => {
+      const atts = await ctx.db.query('SELECT file_id FROM article_attachments WHERE article_id=$1', [articleId]);
+      for (const att of atts) await ctx.files.remove(att.file_id).catch(() => {});
+      await ctx.db.query('DELETE FROM article_attachments WHERE article_id=$1', [articleId]);
+      // Retirer la référence dans mandates AVANT de supprimer l'article (FK)
+      await ctx.db.query('UPDATE mandates SET decree_article_id=NULL WHERE decree_article_id=$1', [articleId]);
+      await ctx.db.query('DELETE FROM articles WHERE id=$1', [articleId]);
+    };
 
-      // 2. Articles orphelins (créés sans decree_article_id) : cherche par poste ET bureau dans le titre
-      //    Deux patterns : "pos_title - bureau_name" ou "pos_title% - %bureau_name%"
-      const orphans = await ctx.db.query(
+    // 1. Via les mandats qui ont decree_article_id / decree_file_id renseigné
+    const oldMandates = await ctx.db.query(
+      `SELECT id, decree_file_id, decree_article_id FROM mandates
+       WHERE bureau_id=$1 AND position_id=$2`,
+      [m.bureau_id, m.position_id]
+    );
+    for (const old of oldMandates) {
+      if (old.decree_article_id) await purgeArticle(old.decree_article_id).catch((e) => console.error('[decree] purge article:', e.message));
+      if (old.decree_file_id) await ctx.files.remove(old.decree_file_id).catch(() => {});
+    }
+    await ctx.db.query(
+      `UPDATE mandates SET decree_file_id=NULL, decree_number=NULL, decree_date=NULL, decree_article_id=NULL
+       WHERE bureau_id=$1 AND position_id=$2`,
+      [m.bureau_id, m.position_id]
+    );
+
+    // 2. Articles orphelins (créés avant l'ajout de decree_article_id) — cherche par titre
+    const searchOrphans = async (pattern) => {
+      const rows = await ctx.db.query(
         `SELECT id FROM articles WHERE category='communique' AND title LIKE $1`,
-        [`%${m.pos_title}%${m.bureau_name}%`]
+        [pattern]
       );
-      // Pattern inversé aussi : parfois "bureau_name ... pos_title"
-      const orphans2 = await ctx.db.query(
-        `SELECT id FROM articles WHERE category='communique' AND title LIKE $1`,
-        [`%${m.bureau_name}%${m.pos_title}%`]
-      );
-      const allOrphans = [...new Map([...orphans, ...orphans2].map((x) => [x.id, x])).values()];
-      for (const art of allOrphans) {
-        const atts = await ctx.db.query('SELECT file_id FROM article_attachments WHERE article_id=$1', [art.id]);
-        for (const att of atts) await ctx.files.remove(att.file_id).catch(() => {});
-        await ctx.db.query('DELETE FROM article_attachments WHERE article_id=$1', [art.id]);
-        await ctx.db.query('DELETE FROM articles WHERE id=$1', [art.id]);
-      }
-    } catch (e) { console.error('[decree] purge anciens:', e.message); }
+      for (const art of rows) await purgeArticle(art.id).catch((e) => console.error('[decree] purge orphan:', e.message));
+    };
+    await searchOrphans(`%${m.pos_title}%${m.bureau_name}%`);
+    await searchOrphans(`%${m.bureau_name}%${m.pos_title}%`);
 
     const nominee = await ctx.members.byId(m.user_id);
     const country = m.country_id ? await ctx.geo.countryById(m.country_id) : null;
