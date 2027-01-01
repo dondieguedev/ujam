@@ -364,19 +364,33 @@ function CreateModal({ onClose }) {
 /* ─── Modale génération décret pour mandat existant ─── */
 function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
   const toast = useToast();
-  const [sigOpen, setSigOpen] = useState(false);
-  const [sigData, setSigData] = useState(null);
-  const [sigDate, setSigDate] = useState(mandate.start_date?.slice(0, 10) ?? '');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [sigOpen, setSigOpen]   = useState(false);
+  const [sigData, setSigData]   = useState(null);
+  const [sigDate, setSigDate]   = useState(mandate.start_date?.slice(0, 10) ?? '');
+  const [decretNum, setDecretNum] = useState(mandate.decree_number ?? '');
+  const [formatDesc, setFormatDesc] = useState('');
+  const [busy, setBusy]         = useState(false);
+  const [err, setErr]           = useState('');
+
+  // Charger le numéro suggéré au montage
+  useEffect(() => {
+    api.get(`/admin/mandates/${mandate.id}/decree-preview`)
+      .then((r) => {
+        setFormatDesc(r.formatDesc ?? '');
+        if (!mandate.decree_number) setDecretNum(r.suggestedNumber ?? '');
+      })
+      .catch(() => {});
+  }, [mandate.id, mandate.decree_number]);
 
   const generate = async () => {
     if (!sigDate) return setErr('Indiquez la date du décret.');
+    if (!decretNum.trim()) return setErr('Indiquez le numéro du décret.');
     setBusy(true); setErr('');
     try {
       const r = await api.post(`/admin/mandates/${mandate.id}/decree`, {
         signatureDate: sigDate,
         signatureImage: sigData || undefined,
+        decretNumber: decretNum.trim(),
       });
       onDone(r.decree_number ? `Décret ${r.decree_number} généré et publié` : 'Décret généré');
     } catch (e) { setErr(e.message); }
@@ -395,9 +409,20 @@ function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
         <dt>Titulaire</dt><dd>{mandate.first_name} {mandate.last_name}</dd>
         <dt>Mandat</dt><dd>du {fmtDate(mandate.start_date)} au {fmtDate(mandate.end_date)}</dd>
       </dl>
+
       <Input label="Date de signature du décret" type="date" value={sigDate}
         onChange={(e) => setSigDate(e.target.value)}
         max={new Date().toISOString().slice(0,10)} />
+
+      <div style={{ marginTop: 12 }}>
+        <Input
+          label="Numéro du décret"
+          value={decretNum}
+          onChange={(e) => setDecretNum(e.target.value)}
+          hint={formatDesc ? `Format : ${formatDesc}` : undefined}
+        />
+      </div>
+
       <div style={{ marginTop: 10 }}>
         <label style={{ fontWeight: 600, fontSize: 14, display: 'block', marginBottom: 6 }}>
           Signature (optionnel — utilise celle de votre profil si non renseignée)
@@ -412,7 +437,7 @@ function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
       </div>
       <div className="row mt">
         <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
-        <Btn busy={busy} disabled={!sigDate} onClick={generate}>Générer et publier le décret</Btn>
+        <Btn busy={busy} disabled={!sigDate || !decretNum.trim()} onClick={generate}>Générer et publier le décret</Btn>
       </div>
       {sigOpen && <SignatureModal onClose={() => setSigOpen(false)} onSave={(data) => { setSigData(data); setSigOpen(false); }} />}
     </Modal>
