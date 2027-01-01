@@ -471,37 +471,45 @@ export async function decretPdf(opts) {
   const M = 55;               // marge gauche/droite
   const TW = W - M * 2;      // largeur texte
 
-  /* ── En-tête ── */
-  let headerY = M;
+  /* ── En-tête : Logo UJAM à gauche, drapeau à droite, titre centré ── */
+  const headerY = M;
+  const LOGO_SZ = 68;
+  const FLAG_W  = 58;
+  const FLAG_H  = 38;
 
   // Logo UJAM à gauche
   if (logo) {
-    doc.image(logo, M, headerY, { width: 64, height: 64 });
+    try { doc.image(logo, M, headerY, { width: LOGO_SZ, height: LOGO_SZ }); } catch { /* ok */ }
   }
+  // "Union des Jeunes d'Afrique et de Madagascar" sous le logo
+  doc.font('Helvetica').fontSize(7).fillColor(C.gris)
+     .text("Union des Jeunes d'Afrique\net de Madagascar", M, headerY + LOGO_SZ + 2, { width: LOGO_SZ + 10, align: 'center' });
 
   // Drapeau du pays à droite
+  const flagX = W - M - FLAG_W;
   if (flag) {
-    doc.image(flag, W - M - 60, headerY, { width: 60, height: 40 });
+    try { doc.image(flag, flagX, headerY, { width: FLAG_W, height: FLAG_H }); } catch { /* ok */ }
   }
-
-  // Titre organisation centré
-  const orgX = logo ? M + 70 : M;
-  const orgW = flag ? W - orgX - 70 : W - orgX - M;
-  doc.font('Helvetica-Bold').fontSize(11)
-     .fillColor(C.nuit)
-     .text(`Union des Jeunes d'Afrique et Madagascar${countryName ? ` du ${countryName}` : ''}`, orgX, headerY + 4, { width: orgW, align: 'center' });
+  // "République de [Pays]" sous le drapeau
   if (countryName) {
-    doc.font('Helvetica-Bold').fontSize(11)
-       .text(`(UJAM${countryName ? `-${countryName}` : ''})`, orgX, headerY + 20, { width: orgW, align: 'center' });
+    doc.font('Helvetica').fontSize(7).fillColor(C.gris)
+       .text(`République du/de ${countryName}`, flagX - 4, headerY + FLAG_H + 4, { width: FLAG_W + 8, align: 'center' });
   }
 
-  // Adresse
-  const addr = siteConfig.address || 'Siège Social : Adjohoun, Arrondissement d\'Adjohoun Centre, Quartier Allanzounmè';
-  doc.font('Helvetica').fontSize(9).fillColor(C.gris)
-     .text(addr, orgX, headerY + 36, { width: orgW, align: 'center' });
+  // Titre organisation centré entre logo et drapeau
+  const orgX = M + LOGO_SZ + 8;
+  const orgW = flagX - orgX - 8;
+  doc.font('Helvetica-Bold').fontSize(11).fillColor(C.nuit)
+     .text(`Union des Jeunes d'Afrique et de Madagascar${countryName ? ` du ${countryName}` : ''}`, orgX, headerY + 6, { width: orgW, align: 'center' });
+  if (countryName) {
+    doc.font('Helvetica-Bold').fontSize(10).fillColor(C.nuit)
+       .text(`(UJAM-${countryName})`, orgX, headerY + 22, { width: orgW, align: 'center' });
+  }
+  const addr = siteConfig.address || "Siège Social : Adjohoun, Arrondissement d'Adjohoun Centre, Quartier Allanzounmè";
+  doc.font('Helvetica').fontSize(8).fillColor(C.gris)
+     .text(addr, orgX, headerY + 38, { width: orgW, align: 'center' });
 
-  doc.moveDown(0.3);
-  doc.y = Math.max(doc.y, headerY + 72);
+  doc.y = Math.max(doc.y, headerY + LOGO_SZ + 16);
 
   // Ligne de séparation
   doc.moveTo(M, doc.y).lineTo(W - M, doc.y).strokeColor(C.or).lineWidth(2).stroke();
@@ -517,7 +525,7 @@ export async function decretPdf(opts) {
      .text(decretTitle, M, doc.y, { width: TW, align: 'center' });
   doc.moveDown(0.8);
 
-  /* ── Autorité signataire (LE PRÉSIDENT / LE LEADERSHIP) ── */
+  /* ── Autorité signataire ── */
   const authority = signatoryTitle?.toUpperCase() || `LE PRÉSIDENT DE L'UJAM${countryName ? `-${countryName.toUpperCase()}` : ''}`;
   doc.font('Helvetica-Bold').fontSize(10).fillColor(C.nuit)
      .text(authority + ',', M, doc.y, { width: TW, align: 'justified' });
@@ -553,8 +561,10 @@ export async function decretPdf(opts) {
   const monthStart = startDate ? new Date(startDate).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
   const monthEnd   = endDate   ? new Date(endDate).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : '';
 
+  // Article 1 : Prénom NOM (corrigé)
+  const firstNameLast = `${appointeeName.split(' ').slice(0, -1).join(' ')} ${(appointeeName.split(' ').pop() ?? '').toUpperCase()}`.trim();
   const articles = [
-    `Article 1er : ${_authorityShort(signatoryTitle)} nomme ${appointeeCivility} ${appointeeName.toUpperCase().split(' ')[0]} ${appointeeName.split(' ').slice(1).join(' ')}, ${positionTitle}${bureauName ? ` du ${bureauName}` : ''}${durStr ? ` pour un mandat de ${durStr}${monthStart ? ` (${monthStart} – ${monthEnd})` : ''}` : ''}.`,
+    `Article 1er : ${_authorityShort(signatoryTitle)} nomme ${appointeeCivility} ${firstNameLast}, ${positionTitle}${bureauName ? ` du ${bureauName}` : ''}${durStr ? ` pour un mandat de ${durStr}${monthStart ? ` (${monthStart} – ${monthEnd})` : ''}` : ''}.`,
     `Article 2 : L'intéressé(e) est chargé(e) de représenter l'UJAM dans son périmètre, d'assurer la coordination des activités et de veiller à l'exécution des orientations du bureau supérieur.`,
     `Article 3 : L'intéressé(e) est tenu(e) d'exercer ses fonctions avec loyauté, responsabilité et dans le strict respect des Statuts et du Règlement intérieur de l'UJAM.`,
     `Article 4 : La présente décision sera notifiée à l'intéressé(e), portée à la connaissance${countryName ? ` du Ministère de l'Intérieur de ${countryName}` : ' des autorités compétentes'}, communiquée aux membres UJAM, à la communauté et partout où besoin sera.`,
@@ -580,7 +590,7 @@ export async function decretPdf(opts) {
   doc.text('Intéressé(e) : 01', M + 10, doc.y);
   doc.text('Affiche : 02 (SG ; SN)', M + 10, doc.y);
   if (bureauLevel === 'communal' || bureauLevel === 'departmental') {
-    doc.text(`Mairie : 01`, M + 10, doc.y);
+    doc.text('Mairie : 01', M + 10, doc.y);
   }
   doc.text('Archive : 02 (SG ; SN)', M + 10, doc.y);
 
@@ -592,32 +602,59 @@ export async function decretPdf(opts) {
 
   doc.moveDown(0.5);
 
-  /* ── Signature ── */
-  const sigBlockX = W - M - 180;
-  doc.font('Helvetica-Bold').fontSize(10)
-     .text(signatoryTitle || 'Le Leadership UJAM', sigBlockX, doc.y, { width: 180, align: 'center' });
+  /* ── Bloc signature : cachet à gauche chevauchant signature à droite ── */
+  const sigBlockX = W - M - 200;
+  const sigBlockW = 200;
+
+  // Titre du signataire au-dessus
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(C.nuit)
+     .text(signatoryTitle || 'Le Leadership UJAM', sigBlockX, doc.y, { width: sigBlockW, align: 'center' });
   doc.moveDown(0.3);
 
+  const sigAreaY = doc.y;
+  const stampW = 85;
+  const stampH = 85;
+  const sigW   = 140;
+  const sigH   = 55;
+
+  // Cachet à gauche (chevauchant légèrement la signature)
   if (stampImage) {
     try {
-      doc.image(stampImage, sigBlockX + 10, doc.y, { width: 80, height: 80, opacity: 0.7 });
+      const stampBuf = Buffer.isBuffer(stampImage) ? stampImage : Buffer.from(String(stampImage).replace(/^data:image\/\w+;base64,/, ''), 'base64');
+      doc.image(stampBuf, sigBlockX, sigAreaY, { width: stampW, height: stampH, opacity: 0.8 });
     } catch { /* ok */ }
   }
 
+  // Signature à droite du cachet
   if (signatureImage) {
     try {
-      const sigBuf = Buffer.isBuffer(signatureImage)
-        ? signatureImage
-        : Buffer.from(signatureImage.replace(/^data:image\/\w+;base64,/, ''), 'base64');
-      doc.image(sigBuf, sigBlockX + 20, doc.y, { width: 140, height: 60 });
-      doc.y += 65;
+      const sigBuf = Buffer.isBuffer(signatureImage) ? signatureImage : Buffer.from(String(signatureImage).replace(/^data:image\/\w+;base64,/, ''), 'base64');
+      doc.image(sigBuf, sigBlockX + (stampImage ? stampW - 15 : 30), sigAreaY + 10, { width: sigW, height: sigH });
     } catch { doc.moveDown(2); }
   } else {
     doc.moveDown(2);
   }
 
-  doc.font('Helvetica-Bold').fontSize(10)
-     .text(signatoryName, sigBlockX, doc.y, { width: 180, align: 'center' });
+  doc.y = sigAreaY + Math.max(stampImage ? stampH : 0, signatureImage ? sigH + 10 : 40) + 6;
+
+  // Prénom NOM souligné sous la signature
+  const signatoryDisplay = (() => {
+    const parts = signatoryName.trim().split(' ');
+    if (parts.length < 2) return signatoryName;
+    const last = parts[parts.length - 1].toUpperCase();
+    const first = parts.slice(0, -1).join(' ');
+    return `${first} ${last}`;
+  })();
+
+  const nameY = doc.y;
+  const nameW = sigBlockW;
+  doc.font('Helvetica-Bold').fontSize(10).fillColor(C.nuit)
+     .text(signatoryDisplay, sigBlockX, nameY, { width: nameW, align: 'center' });
+  // Souligner
+  const nameLen = doc.widthOfString(signatoryDisplay);
+  const lineX = sigBlockX + (nameW - Math.min(nameLen, nameW)) / 2;
+  doc.moveTo(lineX, nameY + 14).lineTo(lineX + Math.min(nameLen, nameW), nameY + 14)
+     .strokeColor(C.nuit).lineWidth(1).stroke();
 
   /* ── Pied de page ── */
   const FOOT_Y = doc.page.height - 46;
