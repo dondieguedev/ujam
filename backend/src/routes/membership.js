@@ -121,16 +121,15 @@ export function membershipRoutes(ctx, r) {
     // Langue de la carte (depuis ?lang=fr|en, défaut fr)
     const lang = req.query.lang === 'en' ? 'en' : 'fr';
 
-    // Responsable du Leadership dont le mandat est en cours (premier poste dans l'ordre)
+    // Leadership signataire : chercher via role_assignments (pas via bureau leadership)
+    // car le leadership peut être géré par rôle sans bureau dédié
     const chef = await ctx.db.one(
       `SELECT us.first_name, us.last_name, us.signature_file_id, us.stamp_file_id, us.signature_layout
-       FROM mandates m
-       JOIN positions p ON p.id = m.position_id
-       JOIN bureaus b ON b.id = m.bureau_id
-       JOIN users us ON us.id = m.user_id
-       WHERE b.level = 'leadership' AND m.status = 'active'
-         AND m.start_date <= CURRENT_DATE AND m.end_date >= CURRENT_DATE
-       ORDER BY p.sort, m.start_date
+       FROM role_assignments ra
+       JOIN users us ON us.id = ra.user_id
+       WHERE ra.role = 'leadership' AND ra.revoked_at IS NULL
+         AND us.status = 'active'
+       ORDER BY ra.created_at ASC
        LIMIT 1`,
       []
     );

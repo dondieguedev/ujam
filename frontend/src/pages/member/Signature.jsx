@@ -79,9 +79,9 @@ function Controls({ title, value, onChange, maxX }) {
 }
 
 /* ─── Aperçu interactif ─── */
-function Preview({ user, ts, stamp, sig, onChangeStamp, onChangeSig }) {
+function Preview({ user, signatoryTitle, ts, stamp, sig, onChangeStamp, onChangeSig }) {
   const displayName = `${user.first_name ?? ''} ${(user.last_name ?? '').toUpperCase()}`.trim() || 'Prénom NOM';
-  const role = roleOf(user);
+  const title = signatoryTitle || 'Le Leadership UJAM';
 
   const stampSrc = user.stamp_file_id     ? `${API_BASE}/api/me/stamp?t=${ts}`     : null;
   const sigSrc   = user.signature_file_id ? `${API_BASE}/api/me/signature?t=${ts}` : null;
@@ -101,7 +101,7 @@ function Preview({ user, ts, stamp, sig, onChangeStamp, onChangeSig }) {
 
       <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: 24, maxWidth: BOX_W, overflow: 'hidden', textAlign: 'center' }}>
         <p style={{ fontWeight: 700, fontSize: 12, color: '#07161B', marginBottom: 8 }}>
-          {role ?? 'Rôle non renseigné'}
+          {title}
         </p>
         <div style={{ position: 'relative', height: 100 }}>
           {stampSrc && <img src={stampSrc} alt="cachet" style={{ ...place(stamp, STAMP_W, STAMP_W), opacity: .85 }} />}
@@ -122,7 +122,7 @@ function Preview({ user, ts, stamp, sig, onChangeStamp, onChangeSig }) {
 
 /* ─── Page principale ─── */
 export default function Signature() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, signatoryTitle } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -239,7 +239,7 @@ export default function Signature() {
     {/* ── Aperçu interactif ── */}
     {(hasSignature || hasStamp) && (
       <Card>
-        <Preview user={user} ts={ts} stamp={stamp} sig={sig}
+        <Preview user={user} signatoryTitle={signatoryTitle} ts={ts} stamp={stamp} sig={sig}
           onChangeStamp={setStamp} onChangeSig={setSig} />
         <div style={{ marginTop: 16 }}>
           <Btn busy={busy} onClick={saveLayout}>Enregistrer la disposition</Btn>

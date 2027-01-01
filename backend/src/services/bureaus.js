@@ -283,6 +283,73 @@ export function createBureaus(ctx) {
       await ctx.outbox.process({});
       return { alerts, ended };
     },
+
+    /**
+     * Résout le titre officiel d'un signataire selon ses mandats actifs.
+     * Règle : on prend le mandat de niveau le plus élevé (LEVEL_ORDER).
+     * Ex : Leadership > National > Communal
+     * Retourne { title, position, bureauName, bureauLevel, communeName }
+     */
+    async resolveSignatoryTitle(userId) {
+      const rows = await ctx.db.query(`
+        SELECT m.id, m.start_date, m.end_date, m.status,
+               p.title pos_title, p.key pos_key,
+               b.level bureau_level, b.name bureau_name, b.country_id, b.territory_id,
+               c.name country_name,
+               t.name territory_name
+        FROM mandates m
+        JOIN positions p ON p.id = m.position_id
+        JOIN bureaus b ON b.id = m.bureau_id
+        LEFT JOIN countries c ON c.id = b.country_id
+        LEFT JOIN territories t ON t.id = b.territory_id
+        WHERE m.user_id = $1 AND m.status = 'active'
+          AND m.start_date <= CURRENT_DATE AND m.end_date >= CURRENT_DATE
+        ORDER BY m.start_date DESC
+      `, [userId]);
+
+      if (!rows.length) return null;
+
+      // Trier par priorité de niveau (leadership > coordination > national > ...)
+      const priority = { leadership: 0, coordination: 1, national: 2, departmental: 3, communal: 4, territorial: 5 };
+      rows.sort((a, b) => (priority[a.bureau_level] ?? 9) - (priority[b.bureau_level] ?? 9));
+      const m = rows[0];
+
+      // Construire le titre officiel
+      const level = m.bureau_level;
+      const countryName = m.country_name ?? '';
+      const commune = m.territory_name ?? m.bureau_name.replace(/^bureau\s+communal\s*[-–de'd']+\s*/i, '').trim();
+
+      let title;
+      if (level === 'leadership') {
+        title = 'Le Leadership UJAM';
+      } else if (level === 'coordination') {
+        title = 'Le Bureau de Coordination UJAM';
+      } else if (level === 'national') {
+        const isPresident = /pr[ée]sident/i.test(m.pos_title) || m.pos_key === 'president';
+        title = isPresident
+          ? `Le/La Président(e) UJAM${countryName ? `-${countryName}` : ''}`
+          : `${m.pos_title}${countryName ? ` UJAM-${countryName}` : ''}`;
+      } else if (level === 'communal') {
+        const isGouv = /gouverneur/i.test(m.pos_title);
+        title = isGouv
+          ? `Le/La Gouverneur(e) UJAM${commune ? ` ${commune}` : ''}`
+          : `${m.pos_title}${commune ? ` UJAM ${commune}` : ''}`;
+      } else if (level === 'departmental') {
+        const dep = m.territory_name ?? '';
+        title = `${m.pos_title}${dep ? ` UJAM ${dep}` : ''}`;
+      } else {
+        title = `${m.pos_title}${m.bureau_name ? ` — ${m.bureau_name}` : ''}`;
+      }
+
+      return {
+        title,
+        position: m.pos_title,
+        bureauName: m.bureau_name,
+        bureauLevel: level,
+        communeName: commune,
+        countryName,
+      };
+    },
   };
   return api;
 }

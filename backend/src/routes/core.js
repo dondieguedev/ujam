@@ -30,7 +30,19 @@ export function coreRoutes(ctx, r) {
       ctx.db.one(`select t.name arr, c.name com, d.name dep, co.name country, co.iso2, co.currency from territories t join territories c on c.id=t.parent_id join territories d on d.id=c.parent_id join countries co on co.id=t.country_id where t.id=$1`, [u.territory_id]),
       ctx.db.one('select count(*)::int n from passkeys where user_id=$1', [u.id]),
     ]);
-    res.json({ user: ctx.members.publicView(u), roles, permissions: [...perms], territory: ter, passkeys: passkeys.n, stepup: !!req.session.stepup_at });
+    // Mandats actifs + titre officiel du signataire
+    const activeMandates = await ctx.db.query(
+      `select m.id, p.title position, p.key pos_key, b.name bureau, b.level bureau_level,
+              m.start_date, m.end_date, m.status
+       from mandates m
+       join positions p on p.id=m.position_id
+       join bureaus b on b.id=m.bureau_id
+       where m.user_id=$1 and m.status='active'
+         and m.start_date <= CURRENT_DATE and m.end_date >= CURRENT_DATE
+       order by m.start_date desc`, [u.id]
+    );
+    const signatoryInfo = await ctx.bureaus.resolveSignatoryTitle(u.id).catch(() => null);
+    res.json({ user: ctx.members.publicView(u), roles, permissions: [...perms], territory: ter, passkeys: passkeys.n, stepup: !!req.session.stepup_at, mandates: activeMandates, signatoryTitle: signatoryInfo?.title ?? null });
   };
   r.get('/me', wrap(meHandler));
   r.get('/me/session', wrap((req, res) => (req.user ? meHandler(req, res) : res.json({ user: null }))));

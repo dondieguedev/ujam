@@ -240,11 +240,17 @@ export function governanceRoutes(ctx, r) {
     if (actorFull?.signature_file_id && !signatureImage) { try { const sf = await ctx.files.read(actorFull.signature_file_id); signatureImage = sf.buffer; } catch { /* ok */ } }
     if (actorFull?.stamp_file_id) { try { const stf = await ctx.files.read(actorFull.stamp_file_id); stampImage = stf.buffer; } catch { /* ok */ } }
 
-    // Nom signataire : Prénom NOM
+    // Nom signataire : Prénom NOM + titre officiel depuis mandats actifs
     const sFirstName = actorFull?.first_name ?? '';
     const sLastName  = (actorFull?.last_name ?? '').toUpperCase();
     const signatoryName = `${sFirstName} ${sLastName}`.trim();
-    const signatoryTitle = m.pos_key === 'president' || m.bureau_level === 'leadership' ? `Le Président UJAM${country?.name ? '-' + country.name : ''}` : 'Le Leadership UJAM';
+    // Titre officiel du signataire selon son mandat le plus élevé
+    const sigInfo = await ctx.bureaus.resolveSignatoryTitle(u.id).catch(() => null);
+    const signatoryTitle = sigInfo?.title ?? (m.pos_key === 'president' || m.bureau_level === 'leadership'
+      ? `Le Président UJAM${country?.name ? '-' + country.name : ''}`
+      : 'Le Leadership UJAM');
+    // Commune pour les gouverneurs
+    const communeName = sigInfo?.communeName || m.bureau_name.replace(/^bureau\s+communal\s*[-–de'd']+\s*/i, '').trim();
     const appointeeCivility = nominee.sex === 'F' ? 'Madame' : 'Monsieur';
     // Nominé : Prénom NOM
     const nFirstName = nominee.first_name ?? '';
