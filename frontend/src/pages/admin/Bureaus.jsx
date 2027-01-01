@@ -361,6 +361,64 @@ function CreateModal({ onClose }) {
   </Modal>;
 }
 
+/* ─── Modale génération décret pour mandat existant ─── */
+function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
+  const toast = useToast();
+  const [sigOpen, setSigOpen] = useState(false);
+  const [sigData, setSigData] = useState(null);
+  const [sigDate, setSigDate] = useState(mandate.start_date?.slice(0, 10) ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const generate = async () => {
+    if (!sigDate) return setErr('Indiquez la date du décret.');
+    setBusy(true); setErr('');
+    try {
+      const r = await api.post(`/admin/mandates/${mandate.id}/decree`, {
+        signatureDate: sigDate,
+        signatureImage: sigData || undefined,
+      });
+      onDone(r.decree_number ? `Décret ${r.decree_number} généré et publié` : 'Décret généré');
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  return (
+    <Modal title={`Décret — ${mandate.first_name} ${mandate.last_name}`} onClose={onClose}>
+      {err && <Alert kind="err">{err}</Alert>}
+      <p className="soft" style={{ marginBottom: 12 }}>
+        Générer et publier le décret de nomination pour ce mandat existant.
+      </p>
+      <dl className="kv" style={{ marginBottom: 16 }}>
+        <dt>Poste</dt><dd>{position.title}</dd>
+        <dt>Bureau</dt><dd>{bureau.name}</dd>
+        <dt>Titulaire</dt><dd>{mandate.first_name} {mandate.last_name}</dd>
+        <dt>Mandat</dt><dd>du {fmtDate(mandate.start_date)} au {fmtDate(mandate.end_date)}</dd>
+      </dl>
+      <Input label="Date de signature du décret" type="date" value={sigDate}
+        onChange={(e) => setSigDate(e.target.value)}
+        max={new Date().toISOString().slice(0,10)} />
+      <div style={{ marginTop: 10 }}>
+        <label style={{ fontWeight: 600, fontSize: 14, display: 'block', marginBottom: 6 }}>
+          Signature (optionnel — utilise celle de votre profil si non renseignée)
+        </label>
+        {sigData
+          ? <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <img src={sigData} alt="sig" style={{ height: 40, border: '1px solid var(--border)', borderRadius: 4, background: '#fff' }} />
+              <Btn small kind="secondary" onClick={() => setSigOpen(true)}>Modifier</Btn>
+              <Btn small kind="secondary" onClick={() => setSigData(null)}>Effacer</Btn>
+            </div>
+          : <Btn kind="secondary" small onClick={() => setSigOpen(true)}>Apposer une signature</Btn>}
+      </div>
+      <div className="row mt">
+        <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
+        <Btn busy={busy} disabled={!sigDate} onClick={generate}>Générer et publier le décret</Btn>
+      </div>
+      {sigOpen && <SignatureModal onClose={() => setSigOpen(false)} onSave={(data) => { setSigData(data); setSigOpen(false); }} />}
+    </Modal>
+  );
+}
+
 function BureauModal({ id, onClose, onUpdate = () => {} }) {
   const { user, can } = useAuth(); const toast = useToast();
   const st = useAsync(() => api.get(`/admin/bureaus/${id}`), [id]);
@@ -378,6 +436,9 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
   const [sigOpen, setSigOpen] = useState(false);
   const [sigData, setSigData] = useState(null);
   const [sigDate, setSigDate] = useState('');
+
+  // Décret pour mandat existant
+  const [decreeMandate, setDecreeMandate] = useState(null);
 
   const resetNomination = () => {
     setPos(null); setMember(null); setOverride('');
@@ -432,6 +493,7 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
               <b>{m.first_name} {m.last_name}</b><br />
               <span className="soft small">n°{m.term_number} · jusqu'au {fmtDate(m.end_date)}</span>
               {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setEnd(m)}>Fin de mandat</button>
+              {' '}<button className="btn secondary small" style={{ minHeight: 40, padding: '0 12px' }} onClick={() => setDecreeMandate({ mandate: m, position: p, bureau: b })}>Décret</button>
             </div>)
           : <span className="soft">Vacant{p.seats > 1 ? ` (${p.seats} places)` : ''}</span>;
       }},
@@ -541,5 +603,13 @@ function BureauModal({ id, onClose, onUpdate = () => {} }) {
 
     {end && <ReasonModal title={`Fin de mandat : ${end.first_name} ${end.last_name}`} onClose={() => setEnd(null)}
       onSubmit={async (reason) => { await api.post(`/admin/mandates/${end.id}/end`, { reason, kind: 'revoked' }); toast('Mandat terminé'); st.reload(); }} />}
+
+    {decreeMandate && <DecreeExistingModal
+      mandate={decreeMandate.mandate}
+      position={decreeMandate.position}
+      bureau={decreeMandate.bureau}
+      onClose={() => setDecreeMandate(null)}
+      onDone={(msg) => { toast(msg); setDecreeMandate(null); st.reload(); }}
+    />}
   </>}</Async></Modal>;
 }

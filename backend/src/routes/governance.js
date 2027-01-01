@@ -180,6 +180,70 @@ export function governanceRoutes(ctx, r) {
     await ctx.bureaus.endMandate(u, req.params.id, body);
     res.json({ ok: true });
   }));
+
+  /* Générer un décret pour un mandat existant */
+  r.post('/admin/mandates/:id/decree', wrap(async (req, res) => {
+    const u = need(req);
+    await ctx.rbac.assert(u, 'bureau.manage');
+    const body = parse(z.object({
+      signatureDate: dateS,
+      signatureImage: z.string().optional(),
+    }), req.body);
+    const m = await ctx.db.one('select m.*, p.title pos_title, p.key pos_key, b.id bureau_id, b.name bureau_name, b.level bureau_level, b.country_id, b.territory_id from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.id=$1', [req.params.id]);
+    if (!m) throw notFound('Mandat introuvable');
+    if (!(await ctx.bureaus.canManage(u, { id: m.bureau_id, level: m.bureau_level, country_id: m.country_id, territory_id: m.territory_id }))) throw forbidden();
+
+    const nominee = await ctx.members.byId(m.user_id);
+    const country = m.country_id ? await ctx.geo.countryById(m.country_id) : null;
+    const site = await ctx.settings.get('site');
+    const { decretPdf } = await import('../lib/pdf.js');
+
+    // Numéro de décret
+    const yr = new Date().getFullYear().toString().slice(-2);
+    const mo = String(new Date().getMonth() + 1).padStart(2, '0');
+    const counterKey = `decret:${m.bureau_level}:${country?.iso2 ?? 'XX'}`;
+    await ctx.db.query(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
+    const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
+    const num = String(ctr.last).padStart(3, '0');
+    const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[m.bureau_level] ?? 'SN';
+    const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
+    const decretNumber = `N°${num}/${isoCode}/${levelCode}/${mo}-${yr}`;
+
+    // Signature + cachet du signataire
+    const actorFull = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id from users where id=$1', [u.id]);
+    let signatureImage = body.signatureImage || null;
+    let stampImage = null;
+    if (actorFull?.signature_file_id && !signatureImage) { try { const sf = await ctx.files.read(actorFull.signature_file_id); signatureImage = sf.buffer; } catch { /* ok */ } }
+    if (actorFull?.stamp_file_id) { try { const stf = await ctx.files.read(actorFull.stamp_file_id); stampImage = stf.buffer; } catch { /* ok */ } }
+
+    const signatoryName = `${actorFull?.last_name ?? ''} ${actorFull?.first_name ?? ''}`.trim();
+    const signatoryTitle = m.pos_key === 'president' || m.bureau_level === 'leadership' ? `Le Président UJAM${country?.name ? '-' + country.name : ''}` : 'Le Leadership UJAM';
+    const appointeeCivility = nominee.sex === 'F' ? 'Madame' : 'Monsieur';
+    const appointeeName = `${nominee.last_name ?? ''} ${nominee.first_name ?? ''}`.trim();
+    const rule = await ctx.bureaus.rule(m.bureau_level, { country_id: m.country_id, territory_id: m.territory_id });
+
+    const pdfBuf = await decretPdf({
+      decretNumber, signatureDate: body.signatureDate, signatoryName, signatoryTitle,
+      signatureImage, stampImage, appointeeName, appointeeCivility,
+      appointeeMemberNumber: nominee.member_number, positionTitle: m.pos_title,
+      bureauName: m.bureau_name, bureauLevel: m.bureau_level,
+      startDate: m.start_date, endDate: m.end_date, termYears: rule.term_years ?? 3,
+      countryName: country?.name ?? '', iso2: country?.iso2 ?? null,
+      frontendUrl: ctx.cfg.frontendUrl,
+      siteConfig: { name: site.name, contact_email: site.contact_email, contact_phone: site.contact_phone },
+    });
+
+    const fileName = `decret-${decretNumber.replace(/[^A-Z0-9]/gi, '-')}.pdf`;
+    const fileRec = await ctx.files.save({ buffer: pdfBuf, originalName: fileName, ownerId: u.id, purpose: 'decret', encrypt: false, allowed: ['pdf'], maxMb: 10 });
+    const articleTitle = `Décret de nomination : ${m.pos_title} - ${m.bureau_name}`;
+    const articleBody = `<p><strong>Décision ${decretNumber}</strong> portant nomination de ${appointeeCivility} ${appointeeName} au poste de ${m.pos_title} du ${m.bureau_name}.</p>`;
+    const article = await ctx.cms.createArticle(u, { category: 'communique', title: articleTitle, body: articleBody, countryId: m.country_id ?? null });
+    await ctx.cms.setArticleStatus(u, article.id, 'published');
+    await ctx.db.query(`insert into article_attachments(article_id, file_id, label) values ($1,$2,$3)`, [article.id, fileRec.id, `Décret ${decretNumber}`]);
+    await ctx.db.query(`update mandates set decree_file_id=$1, decree_number=$2, decree_date=$3, decree_article_id=$4 where id=$5`, [fileRec.id, decretNumber, body.signatureDate, article.id, m.id]);
+    await ctx.audit({ actor: u, action: 'mandate.decree', resourceType: 'mandate', resourceId: m.id, countryId: m.country_id, meta: { decree_number: decretNumber } });
+    res.json({ ok: true, decree_number: decretNumber, file_url: fileRec.url });
+  }));
   r.get('/me/mandates', wrap(async (req, res) => {
     const u = need(req);
     res.json(await ctx.db.query(`select m.id, m.start_date, m.end_date, m.term_number, m.status, p.title position, b.name bureau, b.level from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.user_id=$1 order by m.start_date desc`, [u.id]));
