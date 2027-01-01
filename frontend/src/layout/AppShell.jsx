@@ -104,6 +104,7 @@ export function memberGroups(t) {
       { to: '/espace/mandats', label: t('member.myMandates') },
       { to: '/espace/notifications', label: t('member.notifications') },
       { to: '/espace/profil', label: t('member.myProfile') },
+      { to: '/espace/signature', label: 'Ma signature & cachet' },
       { to: '/espace/securite', label: t('member.security') },
     ],
   }];

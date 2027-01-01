@@ -19,7 +19,7 @@ const Partners = L(() => import('./pages/public/Partners.jsx'));
 const { PayLink, PayReturn, MockPay, Verify } = { PayLink: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.PayLink }))), PayReturn: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.PayReturn }))), MockPay: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.MockPay }))), Verify: L(() => import('./pages/public/Pay.jsx').then((m) => ({ default: m.Verify }))) };
 const M = (n) => L(() => import(`./pages/member/${n}.jsx`));
 const A = (n) => L(() => import(`./pages/admin/${n}.jsx`));
-const mem = { Dashboard: M('Dashboard'), Profile: M('Profile'), Security: M('Security'), Payments: M('Payments'), MyCandidacies: M('MyCandidacies'), Notifications: M('Notifications'), Mandates: M('Mandates') };
+const mem = { Dashboard: M('Dashboard'), Profile: M('Profile'), Security: M('Security'), Payments: M('Payments'), MyCandidacies: M('MyCandidacies'), Notifications: M('Notifications'), Mandates: M('Mandates'), Signature: M('Signature') };
 const adm = { Dashboard: A('Dashboard'), Members: A('Members'), Invitations: A('Invitations'), Territories: A('Territories'), Countries: A('Countries'), Bureaus: A('Bureaus'), Calls: A('Calls'), CallNew: A('CallNew'), CallDetail: A('CallDetail'), Candidacy: A('Candidacy'), Payments: A('Payments'), Articles: A('Articles'), Projects: A('Projects'), Partners: A('Partners'), Pages: A('Pages'), Heroes: A('Heroes'), Roles: A('Roles'), Settings: A('Settings'), Audit: A('Audit'), Outbox: A('Outbox'), Messages: A('Messages') };
 
 function Member() {
@@ -58,7 +58,7 @@ export default function App() {
     </Route>
     <Route path="espace" element={<Member />}>
       <Route index element={<mem.Dashboard />} /><Route path="profil" element={<mem.Profile />} /><Route path="securite" element={<mem.Security />} /><Route path="paiements" element={<mem.Payments />} />
-      <Route path="candidatures" element={<mem.MyCandidacies />} /><Route path="notifications" element={<mem.Notifications />} /><Route path="mandats" element={<mem.Mandates />} />
+      <Route path="candidatures" element={<mem.MyCandidacies />} /><Route path="notifications" element={<mem.Notifications />} /><Route path="mandats" element={<mem.Mandates />} /><Route path="signature" element={<mem.Signature />} />
     </Route>
     <Route path="admin" element={<Admin />}>
       <Route index element={<adm.Dashboard />} /><Route path="membres" element={<adm.Members />} /><Route path="invitations" element={<adm.Invitations />} /><Route path="territoires" element={<adm.Territories />} /><Route path="pays" element={<adm.Countries />} />

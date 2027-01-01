@@ -84,6 +84,49 @@ export function siteRoutes(ctx, r) {
     res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=300' }).send(f.buffer);
   }));
 
+  /* ── Signature et cachet ── */
+  const signatureUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+
+  // Upload signature (PNG transparent recommandé)
+  r.post('/me/signature', signatureUpload.single('file'), wrap(async (req, res) => {
+    const u = need(req); if (!req.file) throw bad('Joignez une image');
+    const f = await ctx.files.save({ buffer: req.file.buffer, originalName: req.file.originalname, ownerId: u.id, purpose: 'signature', allowed: ['jpg', 'jpeg', 'png', 'webp'], encrypt: true, maxMb: 2 });
+    const old = u.signature_file_id;
+    await ctx.db.query('update users set signature_file_id=$2 where id=$1', [u.id, f.id]);
+    if (old) await ctx.files.remove(old).catch(() => {});
+    res.json({ ok: true });
+  }));
+  r.delete('/me/signature', wrap(async (req, res) => {
+    const u = need(req);
+    if (u.signature_file_id) { await ctx.files.remove(u.signature_file_id).catch(() => {}); await ctx.db.query('update users set signature_file_id=null where id=$1', [u.id]); }
+    res.json({ ok: true });
+  }));
+  r.get('/me/signature', wrap(async (req, res) => {
+    const u = need(req); if (!u.signature_file_id) throw notFound();
+    const f = await ctx.files.read(u.signature_file_id);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=60' }).send(f.buffer);
+  }));
+
+  // Upload cachet/tampon
+  r.post('/me/stamp', signatureUpload.single('file'), wrap(async (req, res) => {
+    const u = need(req); if (!req.file) throw bad('Joignez une image');
+    const f = await ctx.files.save({ buffer: req.file.buffer, originalName: req.file.originalname, ownerId: u.id, purpose: 'stamp', allowed: ['jpg', 'jpeg', 'png', 'webp'], encrypt: true, maxMb: 2 });
+    const old = u.stamp_file_id;
+    await ctx.db.query('update users set stamp_file_id=$2 where id=$1', [u.id, f.id]);
+    if (old) await ctx.files.remove(old).catch(() => {});
+    res.json({ ok: true });
+  }));
+  r.delete('/me/stamp', wrap(async (req, res) => {
+    const u = need(req);
+    if (u.stamp_file_id) { await ctx.files.remove(u.stamp_file_id).catch(() => {}); await ctx.db.query('update users set stamp_file_id=null where id=$1', [u.id]); }
+    res.json({ ok: true });
+  }));
+  r.get('/me/stamp', wrap(async (req, res) => {
+    const u = need(req); if (!u.stamp_file_id) throw notFound();
+    const f = await ctx.files.read(u.stamp_file_id);
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=60' }).send(f.buffer);
+  }));
+
   /* ============ Téléchargement public de pièces jointes ============ */
     r.get('/public/attachments/:id/download', wrap(async (req, res) => {
     const att = await ctx.db.one(

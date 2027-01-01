@@ -191,7 +191,17 @@ export function createBureaus(ctx) {
           const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[dp.bureauLevel] ?? 'SN';
           const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
           const decretNumber = `N°${num}/${isoCode}/${levelCode}/${mo}-${yr}`;
-          const actorUser = await ctx.db.one('select first_name, last_name from users where id=$1', [dp.actorId ?? actor.id]);
+          const actorUser = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id from users where id=$1', [dp.actorId ?? actor.id]);
+
+          // Charger signature et cachet depuis la DB
+          let signatureImage = decree.signatureImage || null;
+          let stampImage = null;
+          if (actorUser?.signature_file_id && !signatureImage) {
+            try { const sf = await ctx.files.read(actorUser.signature_file_id); signatureImage = sf.buffer; } catch { /* ok */ }
+          }
+          if (actorUser?.stamp_file_id) {
+            try { const stf = await ctx.files.read(actorUser.stamp_file_id); stampImage = stf.buffer; } catch { /* ok */ }
+          }
           const signatoryName = `${actorUser?.last_name ?? ''} ${actorUser?.first_name ?? ''}`.trim();
           const posKey = bureau.positions.find((p) => p.id === positionId)?.key ?? '';
           const signatoryTitle = posKey === 'president' || dp.bureauLevel === 'leadership'
@@ -203,7 +213,8 @@ export function createBureaus(ctx) {
           const pdfBuf = await decretPdf({
             decretNumber, signatureDate: decree.signatureDate,
             signatoryName, signatoryTitle,
-            signatureImage: decree.signatureImage || null,
+            signatureImage: signatureImage || null,
+            stampImage: stampImage || null,
             appointeeName, appointeeCivility,
             appointeeMemberNumber: u.member_number,
             positionTitle: dp.positionTitle, bureauName: dp.bureauName, bureauLevel: dp.bureauLevel,
