@@ -3,6 +3,75 @@ import { wrap, parse, uuidS, dateS } from '../lib/util.js';
 import { bad, unauthorized, forbidden, notFound } from '../lib/errors.js';
 import { LEVEL_ORDER } from '../services/rbac.js';
 
+/**
+ * Construit le numéro de décret selon le niveau et le poste.
+ * Règles :
+ * - Leadership/Coordination : N°NNN/UJAM/L/VL/SG/YYYY
+ * - National (Président)    : N°NNN/UJAM-ISO/Pr/VP/SN/YYYY
+ * - Communal signé par leadership pour un Gouverneur : N°NNN/UJAM-ISO/Pr/VP/SN/YYYY
+ * - Communal signé par Gouverneur pour son bureau   : N°NNN/UJAM-ISO/DEP/BC-COM/G/VG/SG/YYYY
+ * - Territorial            : N°NNN/UJAM-ISO/DEP/BC-COM/TERR/G/VG/SG/YYYY
+ */
+async function _buildDecretNumber({ level, num, iso, yr, ctx, bureauTerritoryId, actorId, nomineePosKey }) {
+  const base = `N°${num}`;
+  const ujam = iso ? `UJAM-${iso}` : 'UJAM';
+
+  if (level === 'leadership' || level === 'coordination') {
+    return `${base}/${ujam}/L/VL/SG/${yr}`;
+  }
+  if (level === 'national') {
+    return `${base}/${ujam}/Pr/VP/SN/${yr}`;
+  }
+  if (level === 'departmental') {
+    // Récupérer le code du département
+    const dep = bureauTerritoryId
+      ? await ctx.db.one('select code from territories where id=$1', [bureauTerritoryId])
+      : null;
+    const depCode = dep?.code?.toUpperCase() ?? 'DEP';
+    return `${base}/${ujam}/${depCode}/Pr/VP/SN/${yr}`;
+  }
+  if (level === 'communal') {
+    // Vérifier si le signataire est lui-même Gouverneur de ce bureau
+    const actorIsGouv = actorId ? await ctx.db.one(
+      `select 1 x from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id
+       where m.user_id=$1 and m.status='active' and b.level='communal'
+         and lower(p.title) like '%gouverneur%'`,
+      [actorId]
+    ) : null;
+
+    if (actorIsGouv) {
+      // Gouverneur signe pour son propre bureau
+      const terr = bureauTerritoryId
+        ? await ctx.db.one(`
+            select com.code com_code, dep.code dep_code
+            from territories com
+            join territories dep on dep.id=com.parent_id
+            where com.id=$1`, [bureauTerritoryId])
+        : null;
+      const dep = terr?.dep_code?.toUpperCase() ?? 'DEP';
+      const com = terr?.com_code?.toUpperCase() ?? 'COM';
+      return `${base}/${ujam}/${dep}/BC-${com}/G/VG/SG/${yr}`;
+    }
+    // Leadership signe pour nommer un Gouverneur
+    return `${base}/${ujam}/Pr/VP/SN/${yr}`;
+  }
+  if (level === 'territorial') {
+    const terr = bureauTerritoryId
+      ? await ctx.db.one(`
+          select arr.code arr_code, com.code com_code, dep.code dep_code
+          from territories arr
+          join territories com on com.id=arr.parent_id
+          join territories dep on dep.id=com.parent_id
+          where arr.id=$1`, [bureauTerritoryId])
+      : null;
+    const dep = terr?.dep_code?.toUpperCase() ?? 'DEP';
+    const com = terr?.com_code?.toUpperCase() ?? 'COM';
+    const arr = terr?.arr_code?.toUpperCase() ?? 'ARR';
+    return `${base}/${ujam}/${dep}/BC-${com}/${arr}/G/VG/SG/${yr}`;
+  }
+  return `${base}/${ujam}/SN/${yr}`;
+}
+
 export function governanceRoutes(ctx, r) {
   const need = (req) => { if (!req.user) throw unauthorized(); return req.user; };
   const step = (req) => ctx.auth.requireStepUp(req.session);
@@ -181,6 +250,96 @@ export function governanceRoutes(ctx, r) {
     res.json({ ok: true });
   }));
 
+  /* Prévisualiser le numéro de décret suggéré pour un mandat */
+  r.get('/admin/mandates/:id/decree-preview', wrap(async (req, res) => {
+    const u = need(req);
+    await ctx.rbac.assert(u, 'bureau.manage');
+    const m = await ctx.db.one(`
+      SELECT m.*, p.title pos_title, p.key pos_key,
+             b.level bureau_level, b.name bureau_name, b.country_id, b.territory_id,
+             c.iso2 country_iso, c.name country_name,
+             t.code terr_code, t.name terr_name, t.level terr_level,
+             t2.code parent_code, t2.name parent_name, t2.level parent_level,
+             t3.code gp_code, t3.name gp_name
+      FROM mandates m
+      JOIN positions p ON p.id = m.position_id
+      JOIN bureaus b ON b.id = m.bureau_id
+      LEFT JOIN countries c ON c.id = b.country_id
+      LEFT JOIN territories t ON t.id = b.territory_id
+      LEFT JOIN territories t2 ON t2.id = t.parent_id
+      LEFT JOIN territories t3 ON t3.id = t2.parent_id
+      WHERE m.id = $1`, [req.params.id]);
+    if (!m) throw notFound('Mandat introuvable');
+
+    const yr = new Date().getFullYear().toString();
+    const iso = m.country_iso ?? 'XX';
+
+    // Déterminer le rôle du signataire (celui qui est connecté)
+    const rolesOfU = await ctx.rbac.rolesOf(u);
+    const isLeadership = rolesOfU.some((r) => r.role === 'leadership') || u.is_root;
+    const isNational = rolesOfU.some((r) => r.role === 'national_admin');
+    const isCommunal = rolesOfU.some((r) => r.role === 'communal_admin');
+
+    // Codes territoriaux (dep/commune) depuis l'arborescence
+    // t = territoire du bureau (level 2=commune, 1=dept, 3=arr)
+    // On remonte pour avoir dep et commune
+    let depCode = '', comCode = '';
+    if (m.terr_level === 2) { // commune directement
+      comCode = (m.terr_code ?? '').toUpperCase();
+      depCode = (m.parent_code ?? '').toUpperCase();
+    } else if (m.terr_level === 1) { // département
+      depCode = (m.terr_code ?? '').toUpperCase();
+    } else if (m.terr_level === 3) { // arrondissement
+      comCode = (m.parent_code ?? '').toUpperCase();
+      depCode = (m.gp_code ?? '').toUpperCase();
+    }
+
+    // Format du numéro selon le niveau et le signataire
+    let formatExample, formatDesc;
+    const level = m.bureau_level;
+
+    if (level === 'leadership' || level === 'coordination') {
+      formatExample = `N°001/UJAM/L/VL/SG/${yr}`;
+      formatDesc = 'N°[seq]/UJAM/L/VL/SG/[Année]';
+    } else if (level === 'national' || (level === 'communal' && (isLeadership || isNational))) {
+      formatExample = `N°001/UJAM-${iso}/Pr/VP/SN/${yr}`;
+      formatDesc = `N°[seq]/UJAM-${iso}/Pr/VP/SN/[Année]`;
+    } else if (level === 'communal' && isCommunal) {
+      // Gouverneur signe pour les membres de son bureau
+      const isGouvNominee = /gouverneur/i.test(m.pos_title);
+      if (isGouvNominee) {
+        formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
+        formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/G/VG/SG/[Année]`;
+      } else {
+        formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
+        formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/G/VG/SG/[Année]`;
+      }
+    } else if (level === 'departmental') {
+      formatExample = `N°001/UJAM-${iso}/${depCode}/G/VG/SG/${yr}`;
+      formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/G/VG/SG/[Année]`;
+    } else if (level === 'territorial') {
+      formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/${(m.terr_code ?? '').toUpperCase()}/G/VG/SG/${yr}`;
+      formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/[ARR]/G/VG/SG/[Année]`;
+    } else {
+      formatExample = `N°001/UJAM-${iso}/SN/${yr}`;
+      formatDesc = `N°[seq]/UJAM-${iso}/SN/[Année]`;
+    }
+
+    // Générer un numéro de séquence suggéré (sans l'incrémenter)
+    const counterKey = `decret:${level}:${iso}`;
+    const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
+    const nextSeq = String((ctr?.last ?? 0) + 1).padStart(3, '0');
+    const suggestedNumber = formatExample.replace('001', nextSeq);
+
+    res.json({
+      suggestedNumber,
+      formatDesc,
+      bureauLevel: level,
+      countryIso: iso,
+      depCode, comCode,
+    });
+  }));
+
   /* Générer un décret pour un mandat existant */
   r.post('/admin/mandates/:id/decree', wrap(async (req, res) => {
     const u = need(req);
@@ -188,6 +347,7 @@ export function governanceRoutes(ctx, r) {
     const body = parse(z.object({
       signatureDate: dateS,
       signatureImage: z.string().optional(),
+      decretNumber: z.string().min(3).max(120).optional(), // numéro personnalisé
     }), req.body);
     const m = await ctx.db.one('select m.*, p.title pos_title, p.key pos_key, b.id bureau_id, b.name bureau_name, b.level bureau_level, b.country_id, b.territory_id from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.id=$1', [req.params.id]);
     if (!m) throw notFound('Mandat introuvable');
@@ -219,18 +379,16 @@ export function governanceRoutes(ctx, r) {
     const site = await ctx.settings.get('site');
     const { decretPdf } = await import('../lib/pdf.js');
 
-    // Numéro de décret — réutiliser l'ancien numéro si régénération, sinon en créer un nouveau
-    let decretNumber = m.decree_number;
+    // Numéro de décret — utiliser celui fourni, réutiliser l'ancien si régénération, sinon en créer un nouveau
+    let decretNumber = body.decretNumber || m.decree_number;
     if (!decretNumber) {
-      const yr = new Date().getFullYear().toString().slice(-2);
-      const mo = String(new Date().getMonth() + 1).padStart(2, '0');
+      const yr = new Date().getFullYear();
       const counterKey = `decret:${m.bureau_level}:${country?.iso2 ?? 'XX'}`;
       await ctx.db.query(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
       const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
       const num = String(ctr.last).padStart(3, '0');
-      const levelCode = { leadership: 'L/SA', national: 'BN/Pr/SN', departmental: 'BD/Pr/SN', communal: 'BC/GV/SN', territorial: 'BA/RL/SN', coordination: 'BC/SA' }[m.bureau_level] ?? 'SN';
-      const isoCode = country?.iso2 ? `UJAM-${country.iso2}` : 'UJAM';
-      decretNumber = `N°${num}/${isoCode}/${levelCode}/${yr}`;
+      const iso = country?.iso2 ?? 'XX';
+      decretNumber = await _buildDecretNumber({ level: m.bureau_level, num, iso, yr, ctx, bureauTerritoryId: m.territory_id, actorId: u.id, nomineePosKey: m.pos_key });
     }
 
     // Signature + cachet du signataire
