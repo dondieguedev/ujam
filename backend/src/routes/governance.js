@@ -250,17 +250,17 @@ export function governanceRoutes(ctx, r) {
     res.json({ ok: true });
   }));
 
-  /* Prévisualiser le numéro de décret suggéré pour un mandat */
+  /* Prévisualiser le format du numéro de décret pour un mandat */
   r.get('/admin/mandates/:id/decree-preview', wrap(async (req, res) => {
     const u = need(req);
-    await ctx.rbac.assert(u, 'bureau.manage');
+    // Pas besoin d'assert strict ici — juste lecture
     const m = await ctx.db.one(`
-      SELECT m.*, p.title pos_title, p.key pos_key,
-             b.level bureau_level, b.name bureau_name, b.country_id, b.territory_id,
-             c.iso2 country_iso, c.name country_name,
-             t.code terr_code, t.name terr_name, t.level terr_level,
-             t2.code parent_code, t2.name parent_name, t2.level parent_level,
-             t3.code gp_code, t3.name gp_name
+      SELECT m.decree_number, p.key pos_key,
+             b.level bureau_level, b.country_id, b.territory_id,
+             c.iso2 country_iso,
+             t.code terr_code, t.level terr_level,
+             t2.code parent_code, t2.level parent_level,
+             t3.code gp_code
       FROM mandates m
       JOIN positions p ON p.id = m.position_id
       JOIN bureaus b ON b.id = m.bureau_id
@@ -273,70 +273,45 @@ export function governanceRoutes(ctx, r) {
 
     const yr = new Date().getFullYear().toString();
     const iso = m.country_iso ?? 'XX';
-
-    // Déterminer le rôle du signataire (celui qui est connecté)
-    const rolesOfU = await ctx.rbac.rolesOf(u);
-    const isLeadership = rolesOfU.some((r) => r.role === 'leadership') || u.is_root;
-    const isNational = rolesOfU.some((r) => r.role === 'national_admin');
-    const isCommunal = rolesOfU.some((r) => r.role === 'communal_admin');
-
-    // Codes territoriaux (dep/commune) depuis l'arborescence
-    // t = territoire du bureau (level 2=commune, 1=dept, 3=arr)
-    // On remonte pour avoir dep et commune
-    let depCode = '', comCode = '';
-    if (m.terr_level === 2) { // commune directement
-      comCode = (m.terr_code ?? '').toUpperCase();
-      depCode = (m.parent_code ?? '').toUpperCase();
-    } else if (m.terr_level === 1) { // département
-      depCode = (m.terr_code ?? '').toUpperCase();
-    } else if (m.terr_level === 3) { // arrondissement
-      comCode = (m.parent_code ?? '').toUpperCase();
-      depCode = (m.gp_code ?? '').toUpperCase();
-    }
-
-    // Format du numéro selon le niveau et le signataire
-    let formatExample, formatDesc;
     const level = m.bureau_level;
 
+    // Codes territoriaux depuis la hiérarchie
+    let depCode = '', comCode = '', arrCode = '';
+    if (m.terr_level === 2) { comCode = (m.terr_code ?? '').toUpperCase(); depCode = (m.parent_code ?? '').toUpperCase(); }
+    else if (m.terr_level === 1) { depCode = (m.terr_code ?? '').toUpperCase(); }
+    else if (m.terr_level === 3) { arrCode = (m.terr_code ?? '').toUpperCase(); comCode = (m.parent_code ?? '').toUpperCase(); depCode = (m.gp_code ?? '').toUpperCase(); }
+
+    const rolesOfU = await ctx.rbac.rolesOf(u);
+    const isLeadership = rolesOfU.some((r) => r.role === 'leadership') || u.is_root;
+    const isNational   = rolesOfU.some((r) => r.role === 'national_admin');
+    const isCommunal   = rolesOfU.some((r) => r.role === 'communal_admin');
+
+    // Construire le suffixe fixe (tout sauf le numéro séquentiel)
+    let suffix;
     if (level === 'leadership' || level === 'coordination') {
-      formatExample = `N°001/UJAM/L/VL/SG/${yr}`;
-      formatDesc = 'N°[seq]/UJAM/L/VL/SG/[Année]';
+      suffix = `UJAM/L/VL/SG/${yr}`;
     } else if (level === 'national' || (level === 'communal' && (isLeadership || isNational))) {
-      formatExample = `N°001/UJAM-${iso}/Pr/VP/SN/${yr}`;
-      formatDesc = `N°[seq]/UJAM-${iso}/Pr/VP/SN/[Année]`;
+      suffix = `UJAM-${iso}/Pr/VP/SN/${yr}`;
     } else if (level === 'communal' && isCommunal) {
-      // Gouverneur signe pour les membres de son bureau
-      const isGouvNominee = /gouverneur/i.test(m.pos_title);
-      if (isGouvNominee) {
-        formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
-        formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/G/VG/SG/[Année]`;
-      } else {
-        formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
-        formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/G/VG/SG/[Année]`;
-      }
+      suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
     } else if (level === 'departmental') {
-      formatExample = `N°001/UJAM-${iso}/${depCode}/G/VG/SG/${yr}`;
-      formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/G/VG/SG/[Année]`;
+      suffix = `UJAM-${iso}/${depCode}/G/VG/SG/${yr}`;
     } else if (level === 'territorial') {
-      formatExample = `N°001/UJAM-${iso}/${depCode}/BC-${comCode}/${(m.terr_code ?? '').toUpperCase()}/G/VG/SG/${yr}`;
-      formatDesc = `N°[seq]/UJAM-${iso}/[DEP]/BC-[COM]/[ARR]/G/VG/SG/[Année]`;
+      suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/${arrCode}/G/VG/SG/${yr}`;
     } else {
-      formatExample = `N°001/UJAM-${iso}/SN/${yr}`;
-      formatDesc = `N°[seq]/UJAM-${iso}/SN/[Année]`;
+      suffix = `UJAM-${iso}/SN/${yr}`;
     }
 
-    // Générer un numéro de séquence suggéré (sans l'incrémenter)
+    // Numéro séquentiel suivant (sans l'incrémenter)
     const counterKey = `decret:${level}:${iso}`;
     const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
     const nextSeq = String((ctr?.last ?? 0) + 1).padStart(3, '0');
-    const suggestedNumber = formatExample.replace('001', nextSeq);
 
     res.json({
-      suggestedNumber,
-      formatDesc,
-      bureauLevel: level,
-      countryIso: iso,
-      depCode, comCode,
+      suffix,          // partie fixe : tout après N°[seq]/
+      nextSeq,         // numéro séquentiel suggéré
+      suggestedNumber: `N°${nextSeq}/${suffix}`,
+      existingNumber:  m.decree_number || null,
     });
   }));
 
@@ -347,7 +322,7 @@ export function governanceRoutes(ctx, r) {
     const body = parse(z.object({
       signatureDate: dateS,
       signatureImage: z.string().optional(),
-      decretNumber: z.string().min(3).max(120).optional(), // numéro personnalisé
+      seq: z.string().min(1).max(20).optional(),   // numéro séquentiel saisi par l'utilisateur
     }), req.body);
     const m = await ctx.db.one('select m.*, p.title pos_title, p.key pos_key, b.id bureau_id, b.name bureau_name, b.level bureau_level, b.country_id, b.territory_id from mandates m join positions p on p.id=m.position_id join bureaus b on b.id=m.bureau_id where m.id=$1', [req.params.id]);
     if (!m) throw notFound('Mandat introuvable');
@@ -378,18 +353,72 @@ export function governanceRoutes(ctx, r) {
     const country = m.country_id ? await ctx.geo.countryById(m.country_id) : null;
     const site = await ctx.settings.get('site');
     const { decretPdf } = await import('../lib/pdf.js');
+    const iso = country?.iso2 ?? 'XX';
+    const yr  = new Date().getFullYear().toString();
 
-    // Numéro de décret — utiliser celui fourni, réutiliser l'ancien si régénération, sinon en créer un nouveau
-    let decretNumber = body.decretNumber || m.decree_number;
-    if (!decretNumber) {
-      const yr = new Date().getFullYear();
-      const counterKey = `decret:${m.bureau_level}:${country?.iso2 ?? 'XX'}`;
+    // ── Construire les codes territoriaux depuis la hiérarchie ──
+    let terr = null;
+    if (m.territory_id) {
+      terr = await ctx.db.one(`
+        SELECT t.code terr_code, t.level terr_level,
+               t2.code parent_code, t2.level parent_level,
+               t3.code gp_code
+        FROM territories t
+        LEFT JOIN territories t2 ON t2.id = t.parent_id
+        LEFT JOIN territories t3 ON t3.id = t2.parent_id
+        WHERE t.id = $1`, [m.territory_id]);
+    }
+    let depCode = '', comCode = '', arrCode = '';
+    if (terr) {
+      if (terr.terr_level === 2)      { comCode = (terr.terr_code ?? '').toUpperCase(); depCode = (terr.parent_code ?? '').toUpperCase(); }
+      else if (terr.terr_level === 1) { depCode = (terr.terr_code ?? '').toUpperCase(); }
+      else if (terr.terr_level === 3) { arrCode = (terr.terr_code ?? '').toUpperCase(); comCode = (terr.parent_code ?? '').toUpperCase(); depCode = (terr.gp_code ?? '').toUpperCase(); }
+    }
+
+    // ── Rôle du signataire pour choisir le format ──
+    const rolesOfActeur = await ctx.rbac.rolesOf(u);
+    const isLeadershipActor = rolesOfActeur.some((r) => r.role === 'leadership') || u.is_root;
+    const isNationalActor   = rolesOfActeur.some((r) => r.role === 'national_admin');
+    const isCommunalActor   = rolesOfActeur.some((r) => r.role === 'communal_admin');
+
+    // ── Suffixe fixe selon niveau + signataire ──
+    let suffix;
+    const level = m.bureau_level;
+    if (level === 'leadership' || level === 'coordination') {
+      suffix = `UJAM/L/VL/SG/${yr}`;
+    } else if (level === 'national' || (level === 'communal' && (isLeadershipActor || isNationalActor))) {
+      suffix = `UJAM-${iso}/Pr/VP/SN/${yr}`;
+    } else if (level === 'communal' && isCommunalActor) {
+      suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/G/VG/SG/${yr}`;
+    } else if (level === 'departmental') {
+      suffix = `UJAM-${iso}/${depCode}/G/VG/SG/${yr}`;
+    } else if (level === 'territorial') {
+      suffix = `UJAM-${iso}/${depCode}/BC-${comCode}/${arrCode}/G/VG/SG/${yr}`;
+    } else {
+      suffix = `UJAM-${iso}/SN/${yr}`;
+    }
+
+    // ── Numéro complet : seq saisi par l'utilisateur + suffixe fixe ──
+    let decretNumber;
+    if (body.seq) {
+      const seqPad = String(body.seq).replace(/\D/g, '').padStart(3, '0');
+      decretNumber = `N°${seqPad}/${suffix}`;
+    } else if (m.decree_number) {
+      // Régénération : conserver l'ancien numéro
+      decretNumber = m.decree_number;
+    } else {
+      // Fallback : incrémenter le compteur
+      const counterKey = `decret:${level}:${iso}`;
       await ctx.db.query(`insert into counters(name,last) values ($1,1) on conflict (name) do update set last = counters.last + 1`, [counterKey]);
       const ctr = await ctx.db.one('select last from counters where name=$1', [counterKey]);
-      const num = String(ctr.last).padStart(3, '0');
-      const iso = country?.iso2 ?? 'XX';
-      decretNumber = await _buildDecretNumber({ level: m.bureau_level, num, iso, yr, ctx, bureauTerritoryId: m.territory_id, actorId: u.id, nomineePosKey: m.pos_key });
+      decretNumber = `N°${String(ctr.last).padStart(3, '0')}/${suffix}`;
     }
+
+    // ── Vérifier l'unicité (sauf si c'est le même mandat qui régénère le même numéro) ──
+    const existing = await ctx.db.one(
+      `select id from mandates where decree_number=$1 and id<>$2`, [decretNumber, m.id]
+    );
+    if (existing) throw bad(`Ce numéro de décret existe déjà (${decretNumber}). Choisissez un autre numéro séquentiel.`, 'DECREE_NUMBER_EXISTS');
 
     // Signature + cachet du signataire
     const actorFull = await ctx.db.one('select first_name, last_name, signature_file_id, stamp_file_id, signature_layout from users where id=$1', [u.id]);

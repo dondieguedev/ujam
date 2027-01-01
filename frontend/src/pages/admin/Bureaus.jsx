@@ -367,30 +367,40 @@ function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
   const [sigOpen, setSigOpen]   = useState(false);
   const [sigData, setSigData]   = useState(null);
   const [sigDate, setSigDate]   = useState(mandate.start_date?.slice(0, 10) ?? '');
-  const [decretNum, setDecretNum] = useState(mandate.decree_number ?? '');
-  const [formatDesc, setFormatDesc] = useState('');
+  const [seq, setSeq]           = useState('');
+  const [suffix, setSuffix]     = useState('');
+  const [preview, setPreview]   = useState(null); // { suggestedNumber, existingNumber }
   const [busy, setBusy]         = useState(false);
   const [err, setErr]           = useState('');
 
-  // Charger le numéro suggéré au montage
   useEffect(() => {
     api.get(`/admin/mandates/${mandate.id}/decree-preview`)
       .then((r) => {
-        setFormatDesc(r.formatDesc ?? '');
-        if (!mandate.decree_number) setDecretNum(r.suggestedNumber ?? '');
+        setSuffix(r.suffix ?? '');
+        setPreview(r);
+        if (!mandate.decree_number) {
+          // Pré-remplir avec le seq suggéré
+          setSeq(r.nextSeq ?? '');
+        } else {
+          // Régénération : extraire le seq de l'ancien numéro
+          const m = mandate.decree_number.match(/^N°(\d+)\//);
+          setSeq(m ? m[1] : '');
+        }
       })
       .catch(() => {});
   }, [mandate.id, mandate.decree_number]);
 
+  const fullNumber = seq && suffix ? `N°${seq.padStart(3,'0')}/${suffix}` : '';
+
   const generate = async () => {
     if (!sigDate) return setErr('Indiquez la date du décret.');
-    if (!decretNum.trim()) return setErr('Indiquez le numéro du décret.');
+    if (!seq.trim()) return setErr('Indiquez le numéro séquentiel du décret.');
     setBusy(true); setErr('');
     try {
       const r = await api.post(`/admin/mandates/${mandate.id}/decree`, {
         signatureDate: sigDate,
         signatureImage: sigData || undefined,
-        decretNumber: decretNum.trim(),
+        seq: seq.trim(),
       });
       onDone(r.decree_number ? `Décret ${r.decree_number} généré et publié` : 'Décret généré');
     } catch (e) { setErr(e.message); }
@@ -414,13 +424,28 @@ function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
         onChange={(e) => setSigDate(e.target.value)}
         max={new Date().toISOString().slice(0,10)} />
 
+      {/* Numéro : seulement la partie séquentielle est saisie, le reste est fixe */}
       <div style={{ marginTop: 12 }}>
-        <Input
-          label="Numéro du décret"
-          value={decretNum}
-          onChange={(e) => setDecretNum(e.target.value)}
-          hint={formatDesc ? `Format : ${formatDesc}` : undefined}
-        />
+        <label style={{ fontWeight: 600, fontSize: 14, display: 'block', marginBottom: 6 }}>
+          Numéro du décret
+        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ujam-nuit)', whiteSpace: 'nowrap' }}>N°</span>
+          <input
+            type="text" inputMode="numeric" value={seq} maxLength={6}
+            onChange={(e) => setSeq(e.target.value.replace(/\D/g,''))}
+            style={{ width: 72, padding: '8px 10px', borderRadius: 8, border: '1.5px solid var(--border)', fontSize: 14, fontWeight: 700, textAlign: 'center' }}
+            placeholder="001"
+          />
+          {suffix && (
+            <span style={{ fontSize: 13, color: 'var(--text-soft)', fontFamily: 'monospace' }}>/ {suffix}</span>
+          )}
+        </div>
+        {fullNumber && (
+          <p style={{ fontSize: 12, marginTop: 6, color: 'var(--link)', fontWeight: 600 }}>
+            Numéro complet : <b>{fullNumber}</b>
+          </p>
+        )}
       </div>
 
       <div style={{ marginTop: 10 }}>
@@ -437,7 +462,7 @@ function DecreeExistingModal({ mandate, position, bureau, onClose, onDone }) {
       </div>
       <div className="row mt">
         <Btn kind="secondary" onClick={onClose}>Annuler</Btn>
-        <Btn busy={busy} disabled={!sigDate || !decretNum.trim()} onClick={generate}>Générer et publier le décret</Btn>
+        <Btn busy={busy} disabled={!sigDate || !seq.trim()} onClick={generate}>Générer et publier le décret</Btn>
       </div>
       {sigOpen && <SignatureModal onClose={() => setSigOpen(false)} onSave={(data) => { setSigData(data); setSigOpen(false); }} />}
     </Modal>
