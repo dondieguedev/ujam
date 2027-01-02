@@ -77,21 +77,36 @@ export function createPayments(ctx) {
       const seqRow = await ctx.db.one('select last from counters where name=$1', [counterKey]);
       const receipt = `REC-${year}-${String(seqRow.last).padStart(6, '0')}`;
 
-      // Marquer comme payé
-      const row = await ctx.db.one(
-        `update payments set status='paid', paid_at=now(), receipt_number=$2, provider_ref=coalesce($3, provider_ref), link_token_hash=null, link_code_hash=null where id=$1 returning *`,
-        [paymentId, receipt, providerRef ?? null]
+      // Marquer comme payé — UPDATE simple sans RETURNING (compatibilité MySQL index UNIQUE)
+      await ctx.db.query(
+        `update payments set status='paid', paid_at=now(), receipt_number=$2 where id=$1`,
+        [paymentId, receipt]
       );
+      // Mettre à jour provider_ref séparément si fourni (évite conflit index UNIQUE NULL)
+      if (providerRef) {
+        await ctx.db.query(
+          `update payments set provider_ref=$2 where id=$1`,
+          [paymentId, providerRef]
+        ).catch(() => {});
+      }
       await ctx.db.query('insert into payment_events(payment_id,type,payload) values ($1,$2,$3)', [paymentId, 'paid', JSON.stringify({ via })]);
+
+      // Relire la ligne fraîchement mise à jour
+      const row = await ctx.db.one('select * from payments where id=$1', [paymentId]);
+      if (!row) throw notFound('Paiement introuvable après mise à jour');
 
       // Activer le membre si adhésion
       let activated = false;
       if (row.purpose === 'adhesion' && row.user_id) {
-        const u2 = await ctx.db.one(
-          `update users set status='active', activated_at=coalesce(activated_at,now()) where id=$1 and status in ('prospect','pending_confirmation') returning *`,
-          [row.user_id]
-        );
-        activated = !!u2;
+        // Vérifier d'abord le statut actuel
+        const uCurrent = await ctx.db.one('select id, status from users where id=$1', [row.user_id]);
+        if (uCurrent && ['prospect', 'pending_confirmation'].includes(uCurrent.status)) {
+          await ctx.db.query(
+            `update users set status='active', activated_at=coalesce(activated_at,now()) where id=$1`,
+            [row.user_id]
+          );
+          activated = true;
+        }
       }
       await ctx.audit({ system: true, action: 'payment.paid', resourceType: 'payment', resourceId: paymentId, countryId: row.country_id, meta: { receipt, amount: row.amount, currency: row.currency, via } });
 
