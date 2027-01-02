@@ -78,8 +78,9 @@ export function createPayments(ctx) {
       const receipt = `REC-${year}-${String(seqRow.last).padStart(6, '0')}`;
 
       // Marquer comme payé — UPDATE simple sans RETURNING (compatibilité MySQL index UNIQUE)
+      // Ignorer si receipt_number déjà assigné (double appel)
       await ctx.db.query(
-        `update payments set status='paid', paid_at=now(), receipt_number=$2 where id=$1`,
+        `update payments set status='paid', paid_at=coalesce(paid_at,now()), receipt_number=coalesce(receipt_number,$2) where id=$1`,
         [paymentId, receipt]
       );
       // Mettre à jour provider_ref séparément si fourni (évite conflit index UNIQUE NULL)
