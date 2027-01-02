@@ -4,11 +4,11 @@ import { sha256 } from '../lib/crypto.js';
 export function createAudit(ctx) {
   return async function audit(entry, q) {
     const run = async (x) => {
-      // Verrou consultatif : PostgreSQL → pg_advisory_xact_lock, MySQL → GET_LOCK
-      if (ctx.db.isMysql) {
-        await x.query("SELECT GET_LOCK('ujam_audit', 10) as l", []);
-      } else {
-        await x.query('select pg_advisory_xact_lock(7001)', []);
+      // GET_LOCK uniquement hors transaction (MySQL ne supporte pas GET_LOCK dans une tx)
+      if (ctx.db.isMysql && !q) {
+        try { await x.query("SELECT GET_LOCK('ujam_audit', 5)", []); } catch { /* non bloquant */ }
+      } else if (!ctx.db.isMysql) {
+        try { await x.query('select pg_advisory_xact_lock(7001)', []); } catch { /* non bloquant */ }
       }
       const last = await x.one('select hash from audit_log order by id desc limit 1', []);
       const row = {
@@ -22,7 +22,12 @@ export function createAudit(ctx) {
         [row.actor_id, row.actor_label, row.action, row.resource_type, row.resource_id, row.country_id, row.meta ? JSON.stringify(row.meta) : null, row.reason, row.ip, last?.hash ?? null, hash],
       );
     };
-    if (q) return run(q);
-    return ctx.db.tx(run);
+    try {
+      if (q) return await run(q);
+      return await ctx.db.tx(run);
+    } catch (e) {
+      // L'audit ne doit jamais faire planter l'action principale
+      console.error('[audit] échec enregistrement:', entry.action, e.message);
+    }
   };
 }
